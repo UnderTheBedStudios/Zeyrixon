@@ -112,6 +112,7 @@ project("Zeyrixon")
 		"BUILD_DLL",
 		"GLFW_INCLUDE_NONE",
 		"FMT_HEADER_ONLY",
+		'Z_ENGINE_BUILD_DIR="' .. project_root .. '/bin/' .. outputdir .. '/Zeyrixon/"',
 		'Z_PROJECT_ROOT="' .. project_root .. '/"'
 	})
 
@@ -129,6 +130,14 @@ project("Zeyrixon")
 		defines("Z_DIST")
 		runtime("Release")
 		optimize("On")
+
+	filter({})
+
+	postbuildcommands {
+		'{COPYDIR} "' .. project_root .. '/ProjectTemplates" "../bin/' .. outputdir .. '/%{prj.name}"',
+		'{COPYDIR} "' .. project_root .. '/Zeyrixon/Models" "../bin/' .. outputdir .. '/%{prj.name}"',
+	}
+
 
 project("TestProj")
 	location("TestProj")
@@ -193,6 +202,7 @@ project("TestProj")
 		"BUILD_DLL",
 		"GLFW_INCLUDE_NONE",
 		"FMT_HEADER_ONLY",
+		'Z_ENGINE_BUILD_DIR="' .. project_root .. '/bin/' .. outputdir .. '/Zeyrixon/"',
 		'Z_PROJECT_ROOT="' .. project_root .. '/"'
 	})
 
@@ -281,6 +291,7 @@ project("ZeyrixonEditor")
 		"BUILD_DLL",
 		"GLFW_INCLUDE_NONE",
 		"FMT_HEADER_ONLY",
+		'Z_ENGINE_BUILD_DIR="' .. project_root .. '/bin/' .. outputdir .. '/Zeyrixon/"',
 		'Z_PROJECT_ROOT="' .. project_root .. '/"'
 	})
 

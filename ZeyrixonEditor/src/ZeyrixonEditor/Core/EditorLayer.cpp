@@ -450,9 +450,46 @@ namespace
                 mesh.MeshPath = buffer;
 
             if (ImGui::Button("Cube"))
+            {
                 mesh.MeshPath = "builtin:cube";
-
+                if (entity.HasComponent<Zeyrixon::MaterialComponent>())
+                {
+                    Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cube/cube.mtl", std::vector<std::string>{"Slot 0"});
+                }
+            }
             ImGui::SameLine();
+            if (ImGui::Button("Sphere"))
+            {
+                mesh.MeshPath = "builtin:sphere";
+                if (entity.HasComponent<Zeyrixon::MaterialComponent>())
+                {
+                    Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Sphere/sphere.mtl", std::vector<std::string>{"Slot 0"});
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cylinder"))
+            {
+                mesh.MeshPath = "builtin:cylinder";
+                if (entity.HasComponent<Zeyrixon::MaterialComponent>())
+                {
+                    Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cylinder/Cylinder.mtl", std::vector<std::string>{"Slot 0"});
+                }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Camera"))
+            {
+                mesh.MeshPath = "builtin:camera";
+                if (entity.HasComponent<Zeyrixon::MaterialComponent>())
+                {
+                    Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Camera/Camera.mtl", std::vector<std::string>{"Slot 0"});
+                }
+            }
+
+            ImGui::NewLine();
             if (ImGui::Button("Browse..."))
             {
                 const char* filterPatterns[3] = { "*.obj", "*.gltf", "*.glb" };
@@ -744,6 +781,24 @@ namespace
                 const char* chosen = tinyfd_openFileDialog("Choose a material file", nullptr, 1, filterPatterns, "MTL file", 0);
                 if (chosen)
                     material.ApplyMTL(chosen, submeshNames);
+            }
+
+            // Importing the builtin materials based on the mesh
+            ImGui::SameLine();
+            if (ImGui::Button("Import Builtin"))
+            {
+                if (entity.HasComponent<Zeyrixon::MeshComponent>())
+                {
+                    std::string meshPath = entity.GetComponent<Zeyrixon::MeshComponent>().MeshPath;
+                    if (meshPath == "builtin:cube")
+                        material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cube/cube.mtl", submeshNames);
+                    if (meshPath == "builtin:sphere")
+                        material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Sphere/sphere.mtl", submeshNames);
+                    if (meshPath == "builtin:cylinder")
+                        material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cylinder/Cylinder.mtl", submeshNames);
+                    if (meshPath == "builtin:camera")
+                        material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Camera/Camera.mtl", submeshNames);
+                }
             }
 
             // glTF files carry their own materials: copy them into editable slots.
