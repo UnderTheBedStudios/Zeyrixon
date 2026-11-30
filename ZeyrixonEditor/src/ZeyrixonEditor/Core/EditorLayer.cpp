@@ -442,7 +442,9 @@ namespace
 
         SetInspector("Mesh", [](Zeyrixon::Entity entity)
         {
-            auto& mesh = entity.GetComponent<Zeyrixon::MeshComponent>();
+            Zeyrixon::MeshComponent& mesh = entity.GetComponent<Zeyrixon::MeshComponent>();
+
+            std::vector<std::string> submeshNames;
 
             char buffer[512]{};
             std::strncpy(buffer, mesh.MeshPath.c_str(), sizeof(buffer) - 1);
@@ -455,7 +457,10 @@ namespace
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
                 {
                     Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
-                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cube/cube.mtl", std::vector<std::string>{"Slot 0"});
+                    if (auto meshString = Zeyrixon::MeshLibrary::Get(mesh.MeshPath))
+                        for (const auto& submesh : meshString->GetSubmeshes())
+                            submeshNames.push_back(submesh.MaterialName);
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cube/cube.mtl", submeshNames);
                 }
             }
             ImGui::SameLine();
@@ -465,7 +470,10 @@ namespace
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
                 {
                     Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
-                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Sphere/sphere.mtl", std::vector<std::string>{"Slot 0"});
+                    if (auto meshString = Zeyrixon::MeshLibrary::Get(mesh.MeshPath))
+                        for (const auto& submesh : meshString->GetSubmeshes())
+                            submeshNames.push_back(submesh.MaterialName);   
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Sphere/sphere.mtl", submeshNames);
                 }
             }
             ImGui::SameLine();
@@ -475,7 +483,10 @@ namespace
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
                 {
                     Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
-                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cylinder/Cylinder.mtl", std::vector<std::string>{"Slot 0"});
+                    if (auto meshString = Zeyrixon::MeshLibrary::Get(mesh.MeshPath))
+                        for (const auto& submesh : meshString->GetSubmeshes())
+                            submeshNames.push_back(submesh.MaterialName);
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cylinder/Cylinder.mtl", submeshNames);
                 }
             }
             ImGui::SameLine();
@@ -485,7 +496,10 @@ namespace
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
                 {
                     Zeyrixon::MaterialComponent material = entity.GetComponent<Zeyrixon::MaterialComponent>();
-                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Camera/Camera.mtl", std::vector<std::string>{"Slot 0"});
+                    if (auto meshString = Zeyrixon::MeshLibrary::Get(mesh.MeshPath))
+                        for (const auto& submesh : meshString->GetSubmeshes())
+                            submeshNames.push_back(submesh.MaterialName);
+                    material.ApplyMTL(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Camera/Camera.mtl", submeshNames);
                 }
             }
 
