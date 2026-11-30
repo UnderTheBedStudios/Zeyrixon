@@ -1,3 +1,5 @@
+#include <pch.h>
+
 #include <Zeyrixon/World/BehaviorTree.h>
 #include <Zeyrixon/Core/Log.h>
 #include <Zeyrixon/World/Entity.h>
