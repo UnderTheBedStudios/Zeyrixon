@@ -133,10 +133,19 @@ project("Zeyrixon")
 
 	filter({})
 
-	postbuildcommands {
-		'{COPYDIR} "' .. project_root .. '/ProjectTemplates" "../bin/' .. outputdir .. '/%{prj.name}"',
-		'{COPYDIR} "' .. project_root .. '/Zeyrixon/Models" "../bin/' .. outputdir .. '/%{prj.name}"',
-	}
+	filter("action:gmake")
+		postbuildcommands {
+			'cp -R "' .. project_root .. '/ProjectTemplates" "../bin/' .. outputdir .. '/%{prj.name}"',
+			'cp -R "' .. project_root .. '/Zeyrixon/Models" "../bin/' .. outputdir .. '/%{prj.name}"',
+		}
+	filter({})
+
+	filter("action:vs*")
+		postbuildcommands {
+			'{COPYDIR} "' .. project_root .. '/ProjectTemplates" "../bin/' .. outputdir .. '/%{prj.name}"',
+			'{COPYDIR} "' .. project_root .. '/Zeyrixon/Models" "../bin/' .. outputdir .. '/%{prj.name}"',
+		}
+	filter({})
 
 
 project("TestProj")
