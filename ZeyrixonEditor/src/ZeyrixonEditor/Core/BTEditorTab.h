@@ -1,14 +1,17 @@
 #pragma once
 
 #include <Zeyrixon/World/BehaviorTree.h>
+#include <Zeyrixon/Scripting/ScriptEngine.h>
 
 #include <GraphEditor.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <pugixml.hpp>
+#include <tinyfiledialogs.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -69,6 +72,8 @@ namespace Editor
             float Y = 0.0f;
             bool Selected = false;
             unsigned int ID = 0;    // stable, written to the file; 0 means "not assigned yet"
+            std::string ScriptPath;
+            std::string ScriptClass;
         };
 
         std::vector<BTNode> Nodes;
@@ -168,6 +173,9 @@ namespace Editor
                 node.X = n.attribute("X").as_float();
                 node.Y = n.attribute("Y").as_float();
                 node.ID = n.attribute("ID").as_uint(0);
+                node.ScriptPath = n.attribute("ScriptPath").as_string();
+                node.ScriptClass = n.attribute("ScriptClass").as_string();
+                if (!node.ScriptClass.empty()) node.Name = node.ScriptClass;
                 Nodes.push_back(std::move(node));
             }
 
@@ -233,6 +241,11 @@ namespace Editor
                 node.append_attribute("Y") = n.Y;
                 node.append_attribute("ID") = n.ID;
                 node.append_attribute("Priority") = GetPriority(nodeIndex);
+                if (n.Type == Task)
+                {
+                    node.append_attribute("ScriptPath") = n.ScriptPath.c_str();
+                    node.append_attribute("ScriptClass") = n.ScriptClass.c_str();
+                }
             }
 
             for (const GraphEditor::Link& l : Links)
@@ -460,6 +473,8 @@ namespace Editor
     private:
         GraphEditor::NodeIndex m_MenuNode = static_cast<GraphEditor::NodeIndex>(-1);
         ImVec2 m_MenuGraphPos{ 0.0f, 0.0f };
+        char m_TaskScriptPath[512]{};
+        char m_TaskClassName[128]{};
 
         void DrawContextMenu(const ImVec2& canvasMin)
         {
@@ -467,6 +482,13 @@ namespace Editor
             {
                 Graph.ContextMenuRequested = false;
                 m_MenuNode = Graph.ContextMenuNode;
+                m_TaskScriptPath[0] = '\0';
+                m_TaskClassName[0] = '\0';
+                if (m_MenuNode < Graph.Nodes.size() && Graph.Nodes[m_MenuNode].Type == BTGraphDelegate::Task)
+                {
+                    std::strncpy(m_TaskScriptPath, Graph.Nodes[m_MenuNode].ScriptPath.c_str(), sizeof(m_TaskScriptPath) - 1);
+                    std::strncpy(m_TaskClassName, Graph.Nodes[m_MenuNode].ScriptClass.c_str(), sizeof(m_TaskClassName) - 1);
+                }
 
                 // Inverse of how GraphEditor places nodes: screen = canvasMin + (graph + scroll) * zoom.
                 const ImVec2 mouse = ImGui::GetMousePos();
@@ -480,6 +502,36 @@ namespace Editor
                 if (m_MenuNode < Graph.Nodes.size())
                 {
                     const bool isRoot = Graph.Nodes[m_MenuNode].Type == BTGraphDelegate::Root;
+                    if (Graph.Nodes[m_MenuNode].Type == BTGraphDelegate::Task)
+                    {
+                        ImGui::Separator();
+                        ImGui::TextDisabled("AngelScript task");
+                        if (ImGui::InputText("Script File", m_TaskScriptPath, sizeof(m_TaskScriptPath)))
+                        {
+                            Graph.Nodes[m_MenuNode].ScriptPath = m_TaskScriptPath;
+                            Graph.Dirty = true;
+                        }
+                        ImGui::SameLine();
+                        if (ImGui::Button("Browse..."))
+                        {
+                            const char* patterns[] = { "*.as" };
+                            const char* chosen = tinyfd_openFileDialog("Choose behavior task script",
+                                Zeyrixon::ScriptEngine::GetAssetRoot().c_str(), 1, patterns, "AngelScript", 0);
+                            if (chosen)
+                            {
+                                std::strncpy(m_TaskScriptPath, chosen, sizeof(m_TaskScriptPath) - 1);
+                                m_TaskScriptPath[sizeof(m_TaskScriptPath) - 1] = '\0';
+                                Graph.Nodes[m_MenuNode].ScriptPath = m_TaskScriptPath;
+                                Graph.Dirty = true;
+                            }
+                        }
+                        if (ImGui::InputText("Class", m_TaskClassName, sizeof(m_TaskClassName)))
+                        {
+                            Graph.Nodes[m_MenuNode].ScriptClass = m_TaskClassName;
+                            Graph.Nodes[m_MenuNode].Name = m_TaskClassName[0] ? m_TaskClassName : "Task";
+                            Graph.Dirty = true;
+                        }
+                    }
                     if (ImGui::MenuItem("Delete Node", nullptr, false, !isRoot))
                         Graph.DeleteNode(m_MenuNode);
                 }

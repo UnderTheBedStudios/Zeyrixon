@@ -3,6 +3,7 @@
 #include <Zeyrixon/World/BehaviorTree.h>
 #include <Zeyrixon/Core/Log.h>
 #include <Zeyrixon/World/Entity.h>
+#include <Zeyrixon/Scripting/ScriptEngine.h>
 
 #include <pugixml.hpp>
 
@@ -43,12 +44,15 @@ namespace Zeyrixon
             node.ID = n.attribute("ID").as_int();
             node.Name = n.attribute("Name").as_string();
             node.Priority = n.attribute("Priority").as_int();
+            node.ScriptPath = n.attribute("ScriptPath").as_string();
+            node.ScriptClass = n.attribute("ScriptClass").as_string();
 
-            if (n.attribute("Type").as_string() == "Selector")
+            const std::string type = n.attribute("Type").as_string();
+            if (type == "Selector")
                 node.Type = NodeType::Selector;
-            else if (n.attribute("Type").as_string() == "Sequence")
+            else if (type == "Sequence")
                 node.Type = NodeType::Sequence;
-            else if (n.attribute("Type").as_string() == "Task")
+            else if (type == "Task")
                 node.Type = NodeType::Task;
             else
                 node.Type = NodeType::Root;
@@ -56,6 +60,20 @@ namespace Zeyrixon
             m_AllNodes.push_back(node);
         }
         m_Children.resize(m_AllNodes.size());
+        m_ScriptTaskHandles.resize(m_AllNodes.size(), 0);
+        for (size_t i = 0; i < m_AllNodes.size(); ++i)
+        {
+            if (m_AllNodes[i].Type != NodeType::Task)
+                continue;
+            Z_CORE_INFO("Behavior task node '{0}' has script '{1}' and class '{2}'",
+                        m_AllNodes[i].Name, m_AllNodes[i].ScriptPath, m_AllNodes[i].ScriptClass);
+            if (m_AllNodes[i].ScriptPath.empty() || m_AllNodes[i].ScriptClass.empty())
+            {
+                Z_CORE_ERROR("Behavior task node '{0}' is missing its AngelScript file or class", m_AllNodes[i].Name);
+                continue;
+            }
+                m_ScriptTaskHandles[i] = ScriptEngine::CreateBehaviorTask(m_AllNodes[i].ScriptPath, m_AllNodes[i].ScriptClass, m_ControlledEntityID);
+        }
         for (pugi::xml_node link : root.children("Link"))
         {
             // BTEditorTab writes Parent and Child as positions in the Node list.
@@ -70,16 +88,20 @@ namespace Zeyrixon
         }
 
         m_IsValid = true;
+        Z_CORE_INFO("Loaded behavior tree '{0}' with {1} node(s) for entity {2}",
+                    m_BehaviorTreeName, m_AllNodes.size(), m_ControlledEntityID);
     }
 
     BehaviorTree::~BehaviorTree()
     {
+        for (uint64_t handle : m_ScriptTaskHandles)
+            if (handle)
+                ScriptEngine::DestroyBehaviorTask(handle);
         m_ActiveWorld = nullptr;
     }
 
     void BehaviorTree::BTUpdate(DeltaTime dt)
     {
-        Z_CORE_TRACE("Behavior Tree {0} Updating with DeltaTime of: {1}", m_BehaviorTreeName, dt.GetSeconds());
         if (m_AllNodes.empty())
         {
             Z_CORE_WARN("BehaviorTree '{0}' has no nodes", m_BehaviorTreeName);
@@ -98,23 +120,34 @@ namespace Zeyrixon
         }
 
         std::vector<bool> visited(m_AllNodes.size(), false);
-        TickNode(rootIndex, visited);
+        TickNode(rootIndex, dt, visited);
     }
 
-    void BehaviorTree::RunTask(BTNode nodeInformation)
+    int BehaviorTree::RunTask(size_t nodeIndex, DeltaTime dt)
     {
+        const BTNode& nodeInformation = m_AllNodes[nodeIndex];
         Z_CORE_TRACE("Behavior Tree '{0}' is running node '{1}' (ID {2})",
                      m_BehaviorTreeName, nodeInformation.Name, nodeInformation.ID);
+        const uint64_t taskHandle = m_ScriptTaskHandles[nodeIndex];
+        if (!taskHandle)
+        {
+            Z_CORE_WARN("Behavior task node '{0}' has no valid AngelScript class assigned", nodeInformation.Name);
+            return 0;
+        }
+        const int result = ScriptEngine::TickBehaviorTask(taskHandle, dt);
+        Z_CORE_INFO("Behavior task '{0}' ticked (status {1})", nodeInformation.Name, result);
+        return result;
     }
 
-    void BehaviorTree::TickNode(size_t nodeIndex, std::vector<bool>& visited)
+    int BehaviorTree::TickNode(size_t nodeIndex, DeltaTime dt, std::vector<bool>& visited)
     {
         if (nodeIndex >= m_AllNodes.size() || visited[nodeIndex])
-            return;
+            return 0;
 
         visited[nodeIndex] = true;
         const BTNode& node = m_AllNodes[nodeIndex];
-        RunTask(node);
+        if (node.Type == NodeType::Task)
+            return RunTask(nodeIndex, dt);
 
         // Lower numbered priorities run first. Zero means no saved priority and
         // sorts after explicitly prioritized siblings; stable_sort keeps link
@@ -128,9 +161,20 @@ namespace Zeyrixon
                 ? std::numeric_limits<int>::max() : m_AllNodes[right].Priority;
             return leftPriority < rightPriority;
         });
-        // Until task nodes report Success/Failure/Running, composites dispatch
-        // their connected children in priority order.
+        if (children.empty())
+            return node.Type == NodeType::Root ? 1 : 0;
+        int aggregate = node.Type == NodeType::Selector ? 0 : 1;
         for (size_t childIndex : children)
-            TickNode(childIndex, visited);
+        {
+            const int result = TickNode(childIndex, dt, visited);
+            if (result == 2)
+                return result;
+            if (node.Type == NodeType::Selector && result == 1)
+                return result;
+            if (node.Type != NodeType::Selector && result == 0)
+                return result;
+            aggregate = result;
+        }
+        return aggregate;
     }
 }

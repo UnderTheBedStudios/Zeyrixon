@@ -29,6 +29,8 @@ namespace Zeyrixon
         bool Selected = false;
         int ID = 0;
         int Priority = 0;
+        std::string ScriptPath;
+        std::string ScriptClass;
     };
 
     class BehaviorTree
@@ -39,12 +41,12 @@ namespace Zeyrixon
 
         bool IsValid() const { return m_IsValid; }
 
-        void RunTask(BTNode nodeInformation);
+        int RunTask(size_t nodeIndex, DeltaTime dt);
 
         void BTUpdate(DeltaTime dt);
 
     private:
-        void TickNode(size_t nodeIndex, std::vector<bool>& visited);
+        int TickNode(size_t nodeIndex, DeltaTime dt, std::vector<bool>& visited);
 
         uint64_t m_ControlledEntityID;
         World* m_ActiveWorld = nullptr;
@@ -54,5 +56,6 @@ namespace Zeyrixon
         std::vector<BTNode> m_AllNodes;
         // The editor serializes links using node indices, not node IDs.
         std::vector<std::vector<size_t>> m_Children;
+        std::vector<uint64_t> m_ScriptTaskHandles;
     };
 }

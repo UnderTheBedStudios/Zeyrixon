@@ -229,6 +229,17 @@ class RaycastHit
     float distance = 0.0f;
 }
 
+enum BehaviorStatus
+{
+    Success = 0,
+    Failure = 1
+}
+
+class BehaviorTask
+{
+    BehaviorStatus Tick(Entity entity, float dt) {}
+}
+
 void OnCreate() {}
 void OnUpdate(float dt) {}
 void OnDestroy() {}

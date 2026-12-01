@@ -134,6 +134,7 @@ namespace Zeyrixon
         // Behavior trees are runtime state. Resolve asset-relative paths once, and keep each
         // successfully loaded tree owned by this world for the duration of Play.
         m_BehaviorTrees.clear();
+        size_t loadedBehaviorTrees = 0;
         const std::filesystem::path assetRoot(ScriptEngine::GetAssetRoot());
         for (auto [handle, id, aiController] : m_Registry.view<IDComponent, AIControllerComponent>().each())
         {
@@ -148,8 +149,12 @@ namespace Zeyrixon
                 ? aiController.ControlledEntityID : id.ID;
             auto tree = std::make_unique<BehaviorTree>(treePath.string(), *this, controlledEntityID);
             if (tree->IsValid())
+            {
                 m_BehaviorTrees.push_back(std::move(tree));
+                ++loadedBehaviorTrees;
+            }
         }
+        Z_CORE_INFO("Loaded {0} behavior tree(s) for runtime", loadedBehaviorTrees);
 
         // Animations start from the top (when they're set to play on start); the editor's time is put back on Stop.
         m_AnimationTimeSnapshot.clear();
@@ -189,8 +194,8 @@ namespace Zeyrixon
         if (!m_Running)
             return;
 
-        ScriptEngine::OnRuntimeStop(*this);
         m_BehaviorTrees.clear();
+        ScriptEngine::OnRuntimeStop(*this);
         m_Audio.reset();
 
         // Remove entities created during Play, starting with the new roots in each hierarchy.

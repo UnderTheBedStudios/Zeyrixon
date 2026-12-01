@@ -477,12 +477,22 @@ namespace Zeyrixon
             bool Faulted = false;                     // threw an exception: never called again
         };
 
+        struct BehaviorTaskInstance
+        {
+            asIScriptObject* Object = nullptr;
+            asIScriptFunction* Tick = nullptr;
+            entt::entity EntityHandle = entt::null;
+            std::string Description;
+        };
+
         struct Data
         {
             asIScriptEngine* Engine = nullptr;
             asIScriptContext* Context = nullptr;
             asIScriptModule* Module = nullptr;
             std::vector<ScriptInstance> Instances;
+            std::unordered_map<uint64_t, BehaviorTaskInstance> BehaviorTasks;
+            uint64_t NextBehaviorTaskHandle = 1;
             std::vector<entt::entity> PendingScriptEntities;
             bool Running = false;
         };
@@ -994,6 +1004,10 @@ namespace Zeyrixon
         void ReleaseInstances(World* worldForDestroyCalls)
         {
             s_Data->PendingScriptEntities.clear();
+            for (auto& task : s_Data->BehaviorTasks)
+                if (task.second.Object)
+                    task.second.Object->Release();
+            s_Data->BehaviorTasks.clear();
             for (ScriptInstance& instance : s_Data->Instances)
             {
                 if (!instance.Object)
@@ -1155,6 +1169,85 @@ namespace Zeyrixon
         return s_Data && s_Data->Running;
     }
 
+    uint64_t ScriptEngine::CreateBehaviorTask(const std::string& scriptPath, const std::string& className, uint64_t entityID)
+    {
+        if (!s_Data || !s_Data->Running || !s_Data->Module || !s_CurrentWorld)
+        {
+            Z_CORE_ERROR("Cannot create behavior task '{0}': script runtime/module/world is not ready (data={1}, running={2}, module={3}, world={4})",
+                className, s_Data != nullptr, s_Data && s_Data->Running, s_Data && s_Data->Module, s_CurrentWorld != nullptr);
+            return 0;
+        }
+        asITypeInfo* type = s_Data->Module->GetTypeInfoByName(className.c_str());
+        if (!type)
+        {
+            Z_CORE_ERROR("Behavior task class '{0}' from '{1}' was not found in the runtime scripts", className, scriptPath);
+            return 0;
+        }
+        asIScriptFunction* tick = type->GetMethodByDecl("BehaviorStatus Tick(Entity, float)");
+        if (!tick)
+        {
+            Z_CORE_ERROR("Behavior task class '{0}' must implement BehaviorStatus Tick(Entity, float)", className);
+            return 0;
+        }
+        const entt::entity entity = s_CurrentWorld->FindHandleByID(entityID);
+        if (entity == entt::null)
+        {
+            Z_CORE_ERROR("Cannot create behavior task '{0}': controlled entity {1} was not found", className, entityID);
+            return 0;
+        }
+        auto* object = static_cast<asIScriptObject*>(s_Data->Engine->CreateScriptObject(type));
+        if (!object)
+        {
+            Z_CORE_ERROR("Could not create behavior task '{0}' (check for a default constructor)", className);
+            return 0;
+        }
+        InjectEntity(object, ScriptEntity{ entity, s_CurrentWorld });
+        const uint64_t handle = s_Data->NextBehaviorTaskHandle++;
+        s_Data->BehaviorTasks.emplace(handle, BehaviorTaskInstance{ object, tick, entity, className });
+        Z_CORE_INFO("Created behavior task '{0}' for entity {1}", className, entityID);
+        return handle;
+    }
+
+    int ScriptEngine::TickBehaviorTask(uint64_t handle, DeltaTime dt)
+    {
+        if (!s_Data || !s_Data->Context || !s_CurrentWorld)
+            return 0;
+        const auto found = s_Data->BehaviorTasks.find(handle);
+        if (found == s_Data->BehaviorTasks.end() || !s_CurrentWorld->GetRegistry().valid(found->second.EntityHandle))
+            return 0;
+        asIScriptContext* context = s_Data->Context;
+        if (context->Prepare(found->second.Tick) < 0)
+            return 0;
+        context->SetObject(found->second.Object);
+        ScriptEntity entity{ found->second.EntityHandle, s_CurrentWorld };
+        context->SetArgObject(0, &entity);
+        context->SetArgFloat(1, dt.GetSeconds());
+        const int result = context->Execute();
+        if (result == asEXECUTION_FINISHED)
+        {
+            const int status = static_cast<int>(context->GetReturnDWord());
+            Z_CORE_INFO("AngelScript behavior task '{0}' returned status {1}", found->second.Description, status);
+            return status;
+        }
+        if (result == asEXECUTION_EXCEPTION)
+            Z_ERROR("[Script] Exception in behavior task {0}: '{1}'", found->second.Description, context->GetExceptionString());
+        else
+            Z_ERROR("[Script] Behavior task {0} did not finish normally (code {1})", found->second.Description, result);
+        return 0;
+    }
+
+    void ScriptEngine::DestroyBehaviorTask(uint64_t handle)
+    {
+        if (!s_Data)
+            return;
+        const auto found = s_Data->BehaviorTasks.find(handle);
+        if (found == s_Data->BehaviorTasks.end())
+            return;
+        if (found->second.Object)
+            found->second.Object->Release();
+        s_Data->BehaviorTasks.erase(found);
+    }
+
     void ScriptEngine::RequestWorldChange(const std::string& fullPath)
     {
         s_PendingWorldPath = fullPath;
@@ -1235,6 +1328,26 @@ namespace Zeyrixon
             }
         }
 
+        // Compile task scripts referenced by behavior trees even when those files are not
+        // attached to an entity as a regular ScriptComponent.
+        for (auto [handle, id, controller] : world.GetRegistry().view<IDComponent, AIControllerComponent>().each())
+        {
+            if (controller.BehaviorTreePath.empty())
+                continue;
+            fs::path treePath(controller.BehaviorTreePath);
+            if (treePath.is_relative() && !assetRoot.empty())
+                treePath = assetRoot / treePath;
+            pugi::xml_document treeDoc;
+            if (!treeDoc.load_file(treePath.string().c_str()))
+                continue;
+            for (pugi::xml_node node : treeDoc.child("BehaviorTree").children("Node"))
+            {
+                const std::string scriptPath = node.attribute("ScriptPath").as_string();
+                if (std::string(node.attribute("Type").as_string()) == "Task" && !scriptPath.empty())
+                    files.insert(ResolvePath(scriptPath));
+            }
+        }
+
         s_CurrentWorld = &world;
 
         if (files.empty())
@@ -1248,6 +1361,17 @@ namespace Zeyrixon
         if (builder.StartNewModule(s_Data->Engine, "Game") < 0)
         {
             Z_CORE_ERROR("Failed to start a script module");
+            s_CurrentWorld = nullptr;
+            return false;
+        }
+
+        static const char* behaviorTaskContract =
+            "enum BehaviorStatus { Failure = 0, Success = 1, Running = 2 }\n"
+            "interface BehaviorTask { BehaviorStatus Tick(Entity, float); }";
+        if (builder.AddSectionFromMemory("BehaviorTaskContract", behaviorTaskContract) < 0)
+        {
+            Z_CORE_ERROR("Failed to add the behavior task script contract");
+            s_Data->Engine->DiscardModule("Game");
             s_CurrentWorld = nullptr;
             return false;
         }
