@@ -85,19 +85,13 @@ namespace
                                const fs::path& assetDirectory, const fs::path& codeDirectory,
                                const fs::path& manifestPath)
     {
-        std::string engineDir = ToForwardSlashes(Z_ROOT_PATH);
+        std::string engineDir = ToForwardSlashes(Z_ENGINE_BUILD_PATH);
         while (!engineDir.empty() && engineDir.back() == '/')
             engineDir.pop_back();
 
         // The generated premake files point at the engine *source*, so they only make sense when we have it.
         // A standalone (Dist) editor ships without source: the project is still usable, it just isn't set up
         // for C++ builds.
-        std::error_code ec;
-        if (!fs::exists(fs::path(engineDir) / "Zeyrixon" / "src", ec))
-        {
-            Z_CORE_INFO("Engine source not found next to the editor; skipping C++ build files for '{0}'.", name);
-            return;
-        }
 
         const fs::path templates = fs::path(engineDir) / "ProjectTemplates" / "GameProject";
 

@@ -5,6 +5,7 @@
 
 #include <string>
 #include <vector>
+#include <cstdint>
 
 /* Forward declared so that including this header does not drag <angelscript.h> into every
    file. A game that wants to register its own functions includes <angelscript.h> itself. */
@@ -56,6 +57,12 @@ namespace Zeyrixon
         static void OnRuntimeStop(World& world);
 
         static bool IsRunning();
+
+        // Behavior task scripts implement `BehaviorStatus Tick(Entity, float)`. Handles
+        // are owned by the active runtime module.
+        static uint64_t CreateBehaviorTask(const std::string& scriptPath, const std::string& className, uint64_t entityID);
+        static int TickBehaviorTask(uint64_t handle, DeltaTime dt);
+        static void DestroyBehaviorTask(uint64_t handle);
 
         /* A script asked to switch worlds (World::ChangeWorld). The swap can't happen inside the script
            call - destroying the old world would tear down the script that is still running - so the

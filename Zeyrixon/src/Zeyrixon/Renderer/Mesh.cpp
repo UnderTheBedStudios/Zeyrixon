@@ -117,41 +117,6 @@ namespace Zeyrixon
             return extension == ".gltf" || extension == ".glb";
         }
 
-        std::shared_ptr<Mesh> CreateCube()
-        {
-            // Each face: its outward normal, plus right x up == normal so winding is counter-clockwise.
-            struct Face { glm::vec3 Normal, Right, Up; };
-            const Face faces[6] = {
-                { {  0, 0,  1 }, {  1, 0,  0 }, { 0, 1,  0 } },   // +Z
-                { {  0, 0, -1 }, { -1, 0,  0 }, { 0, 1,  0 } },   // -Z
-                { {  1, 0,  0 }, {  0, 0, -1 }, { 0, 1,  0 } },   // +X
-                { { -1, 0,  0 }, {  0, 0,  1 }, { 0, 1,  0 } },   // -X
-                { {  0, 1,  0 }, {  1, 0,  0 }, { 0, 0, -1 } },   // +Y
-                { {  0, -1, 0 }, {  1, 0,  0 }, { 0, 0,  1 } },   // -Y
-            };
-            const glm::vec2 signs[4] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
-            const glm::vec2 uvs[4]   = {  {  0,  0 }, { 1,  0 }, { 1, 1 }, {  0, 1 } };
-
-            std::vector<MeshVertex> vertices;
-            std::vector<uint32_t> indices;
-
-            for (const Face& face : faces)
-            {
-                const uint32_t base = static_cast<uint32_t>(vertices.size());
-                for (int i = 0; i < 4; ++i)
-                {
-                    MeshVertex vertex;
-                    vertex.Position = face.Normal * 0.5f + (face.Right * signs[i].x + face.Up * signs[i].y) * 0.5f;
-                    vertex.Normal = face.Normal;
-                    vertex.TexCoord = uvs[i];
-                    vertices.push_back(vertex);
-                }
-                indices.insert(indices.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
-            }
-
-            return std::make_shared<Mesh>(std::move(vertices), std::move(indices));
-        }
-
         // Splits "v", "v/vt", "v//vn" or "v/vt/vn" into OBJ indices (0 = missing).
         void ParseFaceVertex(const std::string& token, int& v, int& vt, int& vn)
         {
@@ -341,7 +306,13 @@ namespace Zeyrixon
 
         std::shared_ptr<Mesh> mesh;
         if (path == "builtin:cube")
-            mesh = CreateCube();
+            mesh = LoadOBJ(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cube/cube.obj");
+        else if (path == "builtin:cylinder")
+            mesh = LoadOBJ(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Cylinder/Cylinder.obj");
+        else if (path == "builtin:sphere")
+            mesh = LoadOBJ(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Sphere/sphere.obj");
+        else if (path == "builtin:camera")
+            mesh = LoadOBJ(std::string(Z_ENGINE_BUILD_PATH) + "/Models/Camera/Camera.obj");
         else if (IsGLTFPath(path))
             mesh = GLTFLoader::Load(path);
         else

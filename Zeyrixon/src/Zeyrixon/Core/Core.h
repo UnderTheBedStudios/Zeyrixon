@@ -28,3 +28,4 @@ namespace Zeyrixon { const std::string& GetRootPath(); }
    Resolved at runtime (see Paths.cpp) instead of being baked in at compile time, so a binary built on one
    machine (e.g. cross-compiled on Linux) still finds its assets on another. Yields a const char*. */
 #define Z_ROOT_PATH (::Zeyrixon::GetRootPath().c_str())
+#define Z_ENGINE_BUILD_PATH (Z_ENGINE_BUILD_DIR)

@@ -1,6 +1,7 @@
 #include <pch.h>
 
 #include <Zeyrixon/World/World.h>
+#include <Zeyrixon/World/BehaviorTree.h>
 #include <Zeyrixon/World/Entity.h>
 #include <Zeyrixon/World/Components.h>
 #include <Zeyrixon/Renderer/Mesh.h>
@@ -18,6 +19,7 @@
 
 #include <cstdio>
 #include <random>
+#include <filesystem>
 
 namespace
 {
@@ -129,6 +131,31 @@ namespace Zeyrixon
             return false;
         }
 
+        // Behavior trees are runtime state. Resolve asset-relative paths once, and keep each
+        // successfully loaded tree owned by this world for the duration of Play.
+        m_BehaviorTrees.clear();
+        size_t loadedBehaviorTrees = 0;
+        const std::filesystem::path assetRoot(ScriptEngine::GetAssetRoot());
+        for (auto [handle, id, aiController] : m_Registry.view<IDComponent, AIControllerComponent>().each())
+        {
+            if (aiController.BehaviorTreePath.empty())
+                continue;
+
+            std::filesystem::path treePath(aiController.BehaviorTreePath);
+            if (treePath.is_relative() && !assetRoot.empty())
+                treePath = assetRoot / treePath;
+
+            const uint64_t controlledEntityID = aiController.ControlledEntityID != 0
+                ? aiController.ControlledEntityID : id.ID;
+            auto tree = std::make_unique<BehaviorTree>(treePath.string(), *this, controlledEntityID);
+            if (tree->IsValid())
+            {
+                m_BehaviorTrees.push_back(std::move(tree));
+                ++loadedBehaviorTrees;
+            }
+        }
+        Z_CORE_INFO("Loaded {0} behavior tree(s) for runtime", loadedBehaviorTrees);
+
         // Animations start from the top (when they're set to play on start); the editor's time is put back on Stop.
         m_AnimationTimeSnapshot.clear();
         for (auto [handle, id, animation] : m_Registry.view<IDComponent, AnimationComponent>().each())
@@ -167,6 +194,7 @@ namespace Zeyrixon
         if (!m_Running)
             return;
 
+        m_BehaviorTrees.clear();
         ScriptEngine::OnRuntimeStop(*this);
         m_Audio.reset();
 
@@ -218,6 +246,9 @@ namespace Zeyrixon
             return;
 
         ScriptEngine::OnRuntimeUpdate(*this, dt);
+
+        for (const auto& behaviorTree : m_BehaviorTrees)
+            behaviorTree->BTUpdate(dt);
 
         // After the scripts, so a transform a script just changed is what the simulation starts from.
         if (m_Physics)
@@ -342,7 +373,7 @@ namespace Zeyrixon
 
             for (auto& info : ComponentRegistry::Get().GetAll())
             {
-                pugi::xml_node componentNode = node.child(info.Name.c_str());
+                pugi::xml_node componentNode = node.child(info.XmlName.c_str());
 
                 // Core components always exist, with defaults if the file has no node.
                 // Everything else exists only if the file lists it.
@@ -436,7 +467,7 @@ namespace Zeyrixon
                 if (!info.Serialize || !info.Has(entity))
                     continue;
 
-                info.Serialize(entity, node.append_child(info.Name.c_str()));
+                info.Serialize(entity, node.append_child(info.XmlName.c_str()));
             }
 
             if (entity.HasComponent<TransformComponent>())
@@ -696,4 +727,55 @@ namespace Zeyrixon
 
         return Entity{};
     }
+
+    // ---- AIControllerComponent ----------------------------------------------------------------
+    // Here rather than in Components.h because they need Entity, which that header can't see.
+
+    void AIControllerComponent::Move(World& world, glm::vec3 destination, float acceptanceRadius)
+    {
+        if (CheckRigidBody(world, BodyType::Kinematic))
+        {
+            Z_TRACE("Entity wants to go here: {0}, With acceptance radius of: {1}", destination, acceptanceRadius);
+        }
+        else
+        {
+            Z_TRACE("Something could be wrong with your Rigidbody so the task failed!");
+        }
+    }
+
+    void AIControllerComponent::Rotate(World& world, glm::vec3 rotation)
+    {
+        if (CheckRigidBody(world, BodyType::Kinematic))
+        {
+            Z_TRACE("Entity wants to rotate to this direction: {0}", rotation);
+        }
+        else
+        {
+            Z_TRACE("Something could be wrong with your Rigidbody so the task failed!");
+        }
+    }
+
+    bool AIControllerComponent::CheckRigidBody(World& world, BodyType desiredType)
+    {
+        Entity entity = world.FindEntityByID(ControlledEntityID);
+        if (!entity)
+        {
+            Z_WARN("No Entity!");
+            return false;
+        }
+        if (!entity.HasComponent<RigidBodyComponent>())
+        {
+            Z_WARN("Entity has no Rigidbody Component!");
+            return false;
+        }
+
+        if (entity.GetComponent<RigidBodyComponent>().Type != desiredType)
+        {
+            Z_WARN("Entity is not of desired type!");
+            return false;
+        }
+
+        return true;
+    }
+
 }
