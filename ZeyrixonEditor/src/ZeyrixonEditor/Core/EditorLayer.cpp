@@ -35,6 +35,368 @@
 
 namespace fs = std::filesystem;
 
+namespace ImGui
+{
+    // Custom gradient rendering layered onto ImGui's normal button interaction behavior.
+    bool NostalgiaButton(const char* label, const ImVec2& sizeArg = ImVec2(0, 0), ImGuiButtonFlags flags = ImGuiButtonFlags_None)
+    {
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!imguiLayer || !imguiLayer->IsNostalgiaEnabled())
+            return ButtonEx(label, sizeArg, flags);
+
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+
+        ImGuiContext& context = *GImGui;
+        const ImGuiStyle& style = context.Style;
+        const ImGuiID id = window->GetID(label);
+        const char* labelEnd = FindRenderedTextEnd(label);
+        const ImVec2 labelSize = CalcTextSize(label, labelEnd, false);
+        const ImVec2 pos = window->DC.CursorPos;
+        const ImVec2 size = CalcItemSize(sizeArg,
+            labelSize.x + style.FramePadding.x * 2.0f,
+            labelSize.y + style.FramePadding.y * 2.0f);
+        const ImRect bounds(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+        ItemSize(size, style.FramePadding.y);
+        if (!ItemAdd(bounds, id))
+            return false;
+
+        bool hovered = false;
+        bool held = false;
+        const bool pressed = ButtonBehavior(bounds, id, &hovered, &held, flags);
+        ImVec4 baseColor = style.Colors[held ? ImGuiCol_ButtonActive
+            : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button];
+        auto adjustBrightness = [](ImVec4 color, float amount)
+        {
+            color.x = ImClamp(color.x + amount, 0.0f, 1.0f);
+            color.y = ImClamp(color.y + amount, 0.0f, 1.0f);
+            color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
+            return color;
+        };
+        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.12f));
+        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.12f));
+
+        RenderNavCursor(bounds, id);
+        const int vertexStart = window->DrawList->VtxBuffer.Size;
+        window->DrawList->AddRectFilled(bounds.Min, bounds.Max, top, style.FrameRounding);
+        ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertexStart,
+            window->DrawList->VtxBuffer.Size, bounds.Min, ImVec2(bounds.Min.x, bounds.Max.y), top, bottom);
+        const ImU32 border = GetColorU32(style.Colors[ImGuiCol_Border]);
+        window->DrawList->AddRect(bounds.Min, bounds.Max, border, style.FrameRounding, 0, 1.0f);
+
+        if (context.LogEnabled)
+            LogSetNextTextDecoration("[", "]");
+        RenderTextClipped(
+            ImVec2(bounds.Min.x + style.FramePadding.x, bounds.Min.y + style.FramePadding.y),
+            ImVec2(bounds.Max.x - style.FramePadding.x, bounds.Max.y - style.FramePadding.y),
+            label, labelEnd, &labelSize, style.ButtonTextAlign, &bounds);
+        return pressed;
+    }
+
+    bool NostalgiaCheckbox(const char* label, bool* v)
+    {
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!imguiLayer || !imguiLayer->IsNostalgiaEnabled())
+            return Checkbox(label, v);
+
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+
+        ImGuiContext& g = *GImGui;
+        const ImGuiStyle& style = g.Style;
+        const ImGuiID id = window->GetID(label);
+        const char* label_end = FindRenderedTextEnd(label);
+        const ImVec2 label_size = CalcTextSize(label, label_end, false);
+
+        const float square_sz = GetFrameHeight();
+        const ImVec2 pos = window->DC.CursorPos;
+        const float total_width = square_sz + (label_size.x > 0.0f ? style.ItemInnerSpacing.x + label_size.x : 0.0f);
+        const float total_height = label_size.y + style.FramePadding.y * 2.0f;
+        const ImRect total_bb(pos, ImVec2(pos.x + total_width, pos.y + total_height));
+        ItemSize(total_bb, style.FramePadding.y);
+        const bool is_visible = ItemAdd(total_bb, id);
+        const bool is_multi_select = (g.LastItemData.ItemFlags & ImGuiItemFlags_IsMultiSelect) != 0;
+        if (!is_visible)
+            if (!is_multi_select || !g.BoxSelectState.UnclipMode || !g.BoxSelectState.UnclipRect.Overlaps(total_bb)) // Extra layer of "no logic clip" for box-select support
+            {
+                IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Checkable | (*v ? ImGuiItemStatusFlags_Checked : 0));
+                return false;
+            }
+
+        // Range-Selection/Multi-selection support (header)
+        bool checked = *v;
+        if (is_multi_select)
+            MultiSelectItemHeader(id, &checked, NULL);
+
+        bool hovered, held;
+        bool pressed = ButtonBehavior(total_bb, id, &hovered, &held);
+
+        ImVec4 baseColor = style.Colors[held ? ImGuiCol_FrameBgActive
+            : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg];
+        auto adjustBrightness = [](ImVec4 color, float amount)
+        {
+            color.x = ImClamp(color.x + amount, 0.0f, 1.0f);
+            color.y = ImClamp(color.y + amount, 0.0f, 1.0f);
+            color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
+            return color;
+        };
+        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.12f));
+        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.12f));
+
+        // Range-Selection/Multi-selection support (footer)
+        if (is_multi_select)
+            MultiSelectItemFooter(id, &checked, &pressed, ImGuiMultiSelectFlags_CheckboxMode_);
+        else if (pressed)
+            checked = !checked;
+
+        if (*v != checked)
+        {
+            *v = checked;
+            pressed = true; // return value
+            MarkItemEdited(id);
+        }
+
+        const ImRect check_bb(pos, ImVec2(pos.x + square_sz, pos.y + square_sz));
+        const bool mixed_value = (g.LastItemData.ItemFlags & ImGuiItemFlags_MixedValue) != 0;
+        if (is_visible)
+        {
+            RenderNavCursor(total_bb, id);
+            ImU32 check_col = GetColorU32(ImGuiCol_CheckMark);
+            const int vertex_start = window->DrawList->VtxBuffer.Size;
+            window->DrawList->AddRectFilled(check_bb.Min, check_bb.Max, top, style.FrameRounding);
+            ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
+                window->DrawList->VtxBuffer.Size, check_bb.Min, ImVec2(check_bb.Min.x, check_bb.Max.y), top, bottom);
+            window->DrawList->AddRect(check_bb.Min, check_bb.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.FrameRounding);
+            if (mixed_value)
+            {
+                // Undocumented tristate/mixed/indeterminate checkbox (#2644)
+                // This may seem awkwardly designed because the aim is to make ImGuiItemFlags_MixedValue supported by all widgets (not just checkbox)
+                ImVec2 pad(ImMax(1.0f, IM_TRUNC(square_sz / 3.6f)), ImMax(1.0f, IM_TRUNC(square_sz / 3.6f)));
+                window->DrawList->AddRectFilled(
+                    ImVec2(check_bb.Min.x + pad.x, check_bb.Min.y + pad.y),
+                    ImVec2(check_bb.Max.x - pad.x, check_bb.Max.y - pad.y), check_col, style.FrameRounding);
+            }
+            else if (*v)
+            {
+                const float pad = ImMax(1.0f, IM_TRUNC(square_sz / 6.0f));
+                RenderCheckMark(window->DrawList, ImVec2(check_bb.Min.x + pad, check_bb.Min.y + pad), check_col, square_sz - pad * 2.0f);
+            }
+        }
+        const ImVec2 label_pos = ImVec2(check_bb.Max.x + style.ItemInnerSpacing.x, check_bb.Min.y + style.FramePadding.y);
+        if (g.LogEnabled)
+            LogRenderedText(&label_pos, mixed_value ? "[~]" : *v ? "[x]" : "[ ]");
+        if (is_visible && label_size.x > 0.0f)
+            RenderText(label_pos, label, label_end, false);
+
+        IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | ImGuiItemStatusFlags_Checkable | (*v ? ImGuiItemStatusFlags_Checked : 0));
+        return pressed;
+    }
+
+    bool NostalgicTreeNodeBehavior(ImGuiID id, ImGuiTreeNodeFlags flags, const char* label, const char* label_end = nullptr)
+    {
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!imguiLayer || !imguiLayer->IsNostalgiaEnabled() || !(flags & ImGuiTreeNodeFlags_Framed))
+            return TreeNodeBehavior(id, flags, label, label_end);
+
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+
+        ImGuiContext& g = *GImGui;
+        const ImGuiStyle& style = g.Style;
+        if (!label_end)
+            label_end = FindRenderedTextEnd(label);
+        const ImVec2 label_size = CalcTextSize(label, label_end, false);
+        const ImVec2 padding = style.FramePadding;
+        const float text_offset_y = ImMax(style.FramePadding.y, window->DC.CurrLineTextBaseOffset);
+        const float frame_height = label_size.y + padding.y * 2.0f;
+        const bool span_all_columns = (flags & ImGuiTreeNodeFlags_SpanAllColumns) != 0 && g.CurrentTable != NULL;
+        const bool span_label_width = (flags & ImGuiTreeNodeFlags_SpanLabelWidth) != 0;
+
+        ImRect frame_bb;
+        frame_bb.Min.x = span_all_columns ? window->ParentWorkRect.Min.x
+            : (flags & ImGuiTreeNodeFlags_SpanFullWidth) ? window->WorkRect.Min.x : window->DC.CursorPos.x;
+        frame_bb.Min.y = window->DC.CursorPos.y + (text_offset_y - padding.y);
+        frame_bb.Max.x = span_all_columns ? window->ParentWorkRect.Max.x
+            : span_label_width ? window->DC.CursorPos.x + g.FontSize + label_size.x + padding.x * 3.0f
+            : window->WorkRect.Max.x;
+        frame_bb.Max.y = frame_bb.Min.y + frame_height;
+        const float outer_extend = IM_TRUNC(window->WindowPadding.x * 0.5f);
+        frame_bb.Min.x -= outer_extend;
+        frame_bb.Max.x += outer_extend;
+
+        const bool hovered = window == g.HoveredWindow && IsMouseHoveringRect(frame_bb.Min, frame_bb.Max);
+        const bool held = g.ActiveId == id;
+        const ImGuiCol color_index = held && hovered ? ImGuiCol_HeaderActive
+            : hovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header;
+        const ImVec4 base_color = style.Colors[color_index];
+        auto adjust_brightness = [](ImVec4 color, float amount)
+        {
+            color.x = ImClamp(color.x + amount, 0.0f, 1.0f);
+            color.y = ImClamp(color.y + amount, 0.0f, 1.0f);
+            color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
+            return color;
+        };
+        const ImU32 top = GetColorU32(adjust_brightness(base_color, 0.12f));
+        const ImU32 bottom = GetColorU32(adjust_brightness(base_color, -0.12f));
+        const int vertex_start = window->DrawList->VtxBuffer.Size;
+        window->DrawList->AddRectFilled(frame_bb.Min, frame_bb.Max, top, style.FrameRounding);
+        ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
+            window->DrawList->VtxBuffer.Size, frame_bb.Min, ImVec2(frame_bb.Min.x, frame_bb.Max.y), top, bottom);
+
+        ImVec4 header = g.Style.Colors[ImGuiCol_Header];
+        ImVec4 header_hovered = g.Style.Colors[ImGuiCol_HeaderHovered];
+        ImVec4 header_active = g.Style.Colors[ImGuiCol_HeaderActive];
+        g.Style.Colors[ImGuiCol_Header].w = 0.0f;
+        g.Style.Colors[ImGuiCol_HeaderHovered].w = 0.0f;
+        g.Style.Colors[ImGuiCol_HeaderActive].w = 0.0f;
+        const bool is_open = TreeNodeBehavior(id, flags, label, label_end);
+        g.Style.Colors[ImGuiCol_Header] = header;
+        g.Style.Colors[ImGuiCol_HeaderHovered] = header_hovered;
+        g.Style.Colors[ImGuiCol_HeaderActive] = header_active;
+        return is_open;
+    }
+
+    bool NostalgiaCollapsingHeader(const char* label, ImGuiTreeNodeFlags flags = 0)
+    {
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+        const ImGuiID id = window->GetID(label);
+        return NostalgicTreeNodeBehavior(id, flags | ImGuiTreeNodeFlags_CollapsingHeader, label);
+    }
+
+    bool NostalgiaBeginCombo(const char* label, const char* preview_value, ImGuiComboFlags flags = ImGuiComboFlags_None)
+    {
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!imguiLayer || !imguiLayer->IsNostalgiaEnabled())
+            return BeginCombo(label, preview_value, flags);
+
+        ImGuiContext& g = *GImGui;
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+        const ImGuiStyle& style = g.Style;
+        const char* label_end = FindRenderedTextEnd(label);
+        const ImVec2 label_size = CalcTextSize(label, label_end, false);
+        const float arrow_size = (flags & ImGuiComboFlags_NoArrowButton) ? 0.0f : GetFrameHeight();
+        const float preview_width = ((flags & ImGuiComboFlags_WidthFitPreview) && preview_value != NULL)
+            ? CalcTextSize(preview_value, NULL, false).x : 0.0f;
+        const float width = (flags & ImGuiComboFlags_NoPreview) ? arrow_size
+            : (flags & ImGuiComboFlags_WidthFitPreview)
+                ? arrow_size + preview_width + style.FramePadding.x * 2.0f : CalcItemWidth();
+        const ImVec2 pos = window->DC.CursorPos;
+        const float height = label_size.y + style.FramePadding.y * 2.0f;
+        const ImRect frame_bb(pos, ImVec2(pos.x + width, pos.y + height));
+        const ImGuiID id = window->GetID(label);
+        const bool hovered = window == g.HoveredWindow && IsMouseHoveringRect(frame_bb.Min, frame_bb.Max);
+        const bool held = g.ActiveId == id;
+        const ImGuiCol color_index = held && hovered ? ImGuiCol_FrameBgActive
+            : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg;
+        ImVec4 base_color = style.Colors[color_index];
+        base_color.x = ImClamp(base_color.x + 0.12f, 0.0f, 1.0f);
+        base_color.y = ImClamp(base_color.y + 0.12f, 0.0f, 1.0f);
+        base_color.z = ImClamp(base_color.z + 0.12f, 0.0f, 1.0f);
+        const ImU32 top = GetColorU32(base_color);
+        base_color = style.Colors[color_index];
+        base_color.x = ImClamp(base_color.x - 0.12f, 0.0f, 1.0f);
+        base_color.y = ImClamp(base_color.y - 0.12f, 0.0f, 1.0f);
+        base_color.z = ImClamp(base_color.z - 0.12f, 0.0f, 1.0f);
+        const ImU32 bottom = GetColorU32(base_color);
+        const int vertex_start = window->DrawList->VtxBuffer.Size;
+        window->DrawList->AddRectFilled(frame_bb.Min, frame_bb.Max, top, style.FrameRounding);
+        ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
+            window->DrawList->VtxBuffer.Size, frame_bb.Min, ImVec2(frame_bb.Min.x, frame_bb.Max.y), top, bottom);
+
+        const ImVec4 transparent(0.0f, 0.0f, 0.0f, 0.0f);
+        PushStyleColor(ImGuiCol_FrameBg, transparent);
+        PushStyleColor(ImGuiCol_FrameBgHovered, transparent);
+        PushStyleColor(ImGuiCol_FrameBgActive, transparent);
+        PushStyleColor(ImGuiCol_Button, transparent);
+        PushStyleColor(ImGuiCol_ButtonHovered, transparent);
+        PushStyleColor(ImGuiCol_ButtonActive, transparent);
+        const bool is_open = BeginCombo(label, preview_value, flags);
+        PopStyleColor(6);
+        return is_open;
+    }
+
+    const char* NostalgiaComboItemsGetter(void* user_data, int idx)
+    {
+        return ((const char* const*)user_data)[idx];
+    }
+
+    float NostalgiaComboPopupMaxHeight(int items_count)
+    {
+        if (items_count <= 0)
+            return FLT_MAX;
+        const ImGuiStyle& style = GetStyle();
+        return (GetFontSize() + style.ItemSpacing.y) * items_count
+            - style.ItemSpacing.y + style.WindowPadding.y * 2.0f;
+    }
+
+    bool NostalgiaComboDef(const char* label, int* current_item, const char* (*getter)(void* user_data, int idx), void* user_data, int items_count, int popup_max_height_in_items)
+    {
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!imguiLayer || !imguiLayer->IsNostalgiaEnabled())
+            return Combo(label, current_item, getter, user_data, items_count, popup_max_height_in_items);
+
+        ImGuiContext& g = *GImGui;
+
+        // Call the getter to obtain the preview string which is a parameter to BeginCombo()
+        const char* preview_value = NULL;
+        if ((g.NextItemData.ItemFlagsSet | g.CurrentItemFlags) & ImGuiItemFlags_MixedValue)
+            preview_value = "";
+        else if (*current_item >= 0 && *current_item < items_count)
+            preview_value = getter(user_data, *current_item);
+
+        // The old Combo() API exposed "popup_max_height_in_items". The new more general BeginCombo() API doesn't have/need it, but we emulate it here.
+        if (popup_max_height_in_items != -1 && !(g.NextWindowData.HasFlags & ImGuiNextWindowDataFlags_HasSizeConstraint))
+            SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, NostalgiaComboPopupMaxHeight(popup_max_height_in_items)));
+
+        const bool combo_open = NostalgiaBeginCombo(label, preview_value, ImGuiComboFlags_None);
+        if (!combo_open)
+            return false;
+
+        // Display items
+        bool value_changed = false;
+        ImGuiListClipper clipper;
+        clipper.Begin(items_count);
+        clipper.IncludeItemByIndex(*current_item);
+        while (clipper.Step())
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+            {
+                const char* item_text = getter(user_data, i);
+                if (item_text == NULL)
+                    item_text = "*Unknown item*";
+
+                PushID(i);
+                const bool item_selected = (i == *current_item);
+                if (Selectable(item_text, item_selected) && *current_item != i)
+                {
+                    value_changed = true;
+                    *current_item = i;
+                }
+                if (item_selected)
+                    SetItemDefaultFocus();
+                PopID();
+            }
+
+        EndCombo();
+        if (value_changed)
+            MarkItemEdited(g.LastItemData.ID);
+
+        return value_changed;
+    }
+
+    bool NostalgiaCombo(const char* label, int* current_item, const char* const items[], int items_count, int height_in_items = -1)
+    {
+        return NostalgiaComboDef(label, current_item, NostalgiaComboItemsGetter,
+            (void*)items, items_count, height_in_items);
+    }
+}
+
 namespace
 {
     // Splits `directory`'s immediate children into sorted dirs/files lists.
@@ -175,7 +537,7 @@ namespace
         if (ImGui::InputText(label, buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
             path = buffer;
 
-        if (ImGui::Button("Browse..."))
+        if (ImGui::NostalgiaButton("Browse..."))
         {
             const char* filterPatterns[3] = { "*.png", "*.jpg", "*.jpeg" };
             const char* chosen = tinyfd_openFileDialog("Choose a texture", nullptr, 3, filterPatterns, "Images", 0);
@@ -184,7 +546,7 @@ namespace
         }
 
         ImGui::SameLine();
-        if (ImGui::Button("Clear"))
+        if (ImGui::NostalgiaButton("Clear"))
             path.clear();
 
         ImGui::PopID();
@@ -220,8 +582,8 @@ namespace
         {
             auto& camera = entity.GetComponent<Zeyrixon::CameraComponent>();
 
-            ImGui::Checkbox("Primary", &camera.Primary);
-            ImGui::Checkbox("Orthographic", &camera.Orthographic);
+            ImGui::NostalgiaCheckbox("Primary", &camera.Primary);
+            ImGui::NostalgiaCheckbox("Orthographic", &camera.Orthographic);
 
             if (camera.Orthographic)
                 ImGui::DragFloat("Size", &camera.OrthographicSize, 0.05f, 0.1f, 1000.f);
@@ -238,7 +600,7 @@ namespace
 
             const char* typeNames[] = { "Directional", "Point", "Spot" };
             int type = static_cast<int>(light.Type);
-            if (ImGui::Combo("Type", &type, typeNames, IM_ARRAYSIZE(typeNames)))
+            if (ImGui::NostalgiaCombo("Type", &type, typeNames, IM_ARRAYSIZE(typeNames)))
                 light.Type = static_cast<Zeyrixon::LightType>(type);
 
             ImGui::ColorEdit3("Color", &light.Color.x);
@@ -263,7 +625,7 @@ namespace
             if (light.Type == Zeyrixon::LightType::Directional)
             {
                 ImGui::SeparatorText("Shadows");
-                ImGui::Checkbox("Cast Shadows", &light.CastShadows);
+                ImGui::NostalgiaCheckbox("Cast Shadows", &light.CastShadows);
                 if (light.CastShadows)
                 {
                     ImGui::DragFloat("Shadow Distance", &light.ShadowDistance, 0.5f, 1.0f, 1000.0f);
@@ -309,7 +671,7 @@ namespace
 
                     const char* shapeNames[] = { "Box", "Sphere", "Capsule" };
                     int shape = static_cast<int>(slot.Shape);
-                    if (ImGui::Combo("Shape", &shape, shapeNames, IM_ARRAYSIZE(shapeNames)))
+                    if (ImGui::NostalgiaCombo("Shape", &shape, shapeNames, IM_ARRAYSIZE(shapeNames)))
                         slot.Shape = static_cast<Zeyrixon::ColliderShape>(shape);
 
                     ImGui::DragFloat3("Center", &slot.Offset.x, 0.05f);
@@ -342,7 +704,7 @@ namespace
                         ImGui::TextDisabled("Fit to Mesh wraps: %s", mesh->GetSubmeshes()[slot.SubmeshIndex].MaterialName.empty()
                                             ? "(unnamed)" : mesh->GetSubmeshes()[slot.SubmeshIndex].MaterialName.c_str());
 
-                    if (mesh && ImGui::Button("Fit to Mesh"))
+                    if (mesh && ImGui::NostalgiaButton("Fit to Mesh"))
                     {
                         glm::vec3 boundsMin, boundsMax;
                         GetSubmeshBounds(*mesh, slot.SubmeshIndex, boundsMin, boundsMax);
@@ -351,13 +713,13 @@ namespace
 
                     // Only one slot at a time has handles, so ticking this on one slot moves them from another.
                     bool editing = g_EditCollider && g_EditColliderSlot == i;
-                    if (ImGui::Checkbox("Edit in Viewport", &editing))
+                    if (ImGui::NostalgiaCheckbox("Edit in Viewport", &editing))
                     {
                         g_EditCollider = editing;
                         g_EditColliderSlot = i;
                     }
 
-                    if (collider.Slots.size() > 1 && ImGui::Button("Remove Slot"))
+                    if (collider.Slots.size() > 1 && ImGui::NostalgiaButton("Remove Slot"))
                         removeIndex = i;   // erased after the loop, so the vector isn't changed mid-iteration
 
                     ImGui::TreePop();
@@ -378,7 +740,7 @@ namespace
             }
 
             ImGui::Separator();
-            if (ImGui::Button("Add Slot"))
+            if (ImGui::NostalgiaButton("Add Slot"))
             {
                 Zeyrixon::ColliderSlot slot;
                 slot.SubmeshIndex = static_cast<int>(collider.Slots.size()) < submeshCount
@@ -390,7 +752,7 @@ namespace
             if (submeshCount > 1)
             {
                 ImGui::SameLine();
-                if (ImGui::Button("One Slot per Submesh"))
+                if (ImGui::NostalgiaButton("One Slot per Submesh"))
                 {
                     collider.Slots.clear();
                     for (int i = 0; i < submeshCount; ++i)
@@ -418,7 +780,7 @@ namespace
 
             const char* typeNames[] = { "Static", "Dynamic", "Kinematic" };
             int type = static_cast<int>(body.Type);
-            if (ImGui::Combo("Type", &type, typeNames, IM_ARRAYSIZE(typeNames)))
+            if (ImGui::NostalgiaCombo("Type", &type, typeNames, IM_ARRAYSIZE(typeNames)))
                 body.Type = static_cast<Zeyrixon::BodyType>(type);
 
             if (body.Type == Zeyrixon::BodyType::Dynamic)
@@ -428,8 +790,8 @@ namespace
                 ImGui::SliderFloat("Bounciness", &body.Restitution, 0.0f, 1.0f);
                 ImGui::SliderFloat("Linear Damping", &body.LinearDamping, 0.0f, 1.0f);
                 ImGui::SliderFloat("Angular Damping", &body.AngularDamping, 0.0f, 1.0f);
-                ImGui::Checkbox("Use Gravity", &body.UseGravity);
-                ImGui::Checkbox("Freeze Rotation", &body.FixedRotation);
+                ImGui::NostalgiaCheckbox("Use Gravity", &body.UseGravity);
+                ImGui::NostalgiaCheckbox("Freeze Rotation", &body.FixedRotation);
             }
             else if (body.Type == Zeyrixon::BodyType::Kinematic)
                 ImGui::TextDisabled("Moved by scripts / animation; pushes dynamic bodies.");
@@ -451,7 +813,7 @@ namespace
             if (ImGui::InputText("Path", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
                 mesh.MeshPath = buffer;
 
-            if (ImGui::Button("Cube"))
+            if (ImGui::NostalgiaButton("Cube"))
             {
                 mesh.MeshPath = "builtin:cube";
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
@@ -464,7 +826,7 @@ namespace
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Sphere"))
+            if (ImGui::NostalgiaButton("Sphere"))
             {
                 mesh.MeshPath = "builtin:sphere";
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
@@ -477,7 +839,7 @@ namespace
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cylinder"))
+            if (ImGui::NostalgiaButton("Cylinder"))
             {
                 mesh.MeshPath = "builtin:cylinder";
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
@@ -490,7 +852,7 @@ namespace
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Camera"))
+            if (ImGui::NostalgiaButton("Camera"))
             {
                 mesh.MeshPath = "builtin:camera";
                 if (entity.HasComponent<Zeyrixon::MaterialComponent>())
@@ -504,7 +866,7 @@ namespace
             }
 
             ImGui::NewLine();
-            if (ImGui::Button("Browse..."))
+            if (ImGui::NostalgiaButton("Browse..."))
             {
                 const char* filterPatterns[3] = { "*.obj", "*.gltf", "*.glb" };
                 const char* chosen = tinyfd_openFileDialog("Choose a mesh", nullptr, 3, filterPatterns, "3D models (OBJ, glTF)", 0);
@@ -536,7 +898,7 @@ namespace
             };
 
             const bool validClip = animation.ClipIndex >= 0 && animation.ClipIndex < clipCount;
-            if (ImGui::BeginCombo("Clip", validClip ? clipLabel(animation.ClipIndex).c_str() : "(none - rest pose)"))
+            if (ImGui::NostalgiaBeginCombo("Clip", validClip ? clipLabel(animation.ClipIndex).c_str() : "(none - rest pose)"))
             {
                 if (ImGui::Selectable("(none - rest pose)", !validClip))
                     animation.ClipIndex = -1;
@@ -552,9 +914,9 @@ namespace
             }
 
             ImGui::DragFloat("Speed", &animation.Speed, 0.01f, -10.0f, 10.0f);
-            ImGui::Checkbox("Loop", &animation.Loop);
+            ImGui::NostalgiaCheckbox("Loop", &animation.Loop);
             ImGui::SameLine();
-            ImGui::Checkbox("Play On Start", &animation.PlayOnStart);
+            ImGui::NostalgiaCheckbox("Play On Start", &animation.PlayOnStart);
 
             // Drag to preview any moment of the clip without pressing Play.
             if (validClip)
@@ -575,11 +937,11 @@ namespace
             ImGui::DragFloat("Pixels Per Unit", &sprite.PixelsPerUnit, 1.0f, 1.0f, 10000.0f);
             ImGui::DragInt("Sorting Order", &sprite.SortingOrder);
 
-            ImGui::Checkbox("Flip X", &sprite.FlipX);
+            ImGui::NostalgiaCheckbox("Flip X", &sprite.FlipX);
             ImGui::SameLine();
-            ImGui::Checkbox("Flip Y", &sprite.FlipY);
+            ImGui::NostalgiaCheckbox("Flip Y", &sprite.FlipY);
             ImGui::SameLine();
-            ImGui::Checkbox("Pixel Art", &sprite.PixelArt);
+            ImGui::NostalgiaCheckbox("Pixel Art", &sprite.PixelArt);
         });
 
         SetInspector("Script", [](Zeyrixon::Entity entity)
@@ -591,7 +953,7 @@ namespace
             if (ImGui::InputText("Path", pathBuffer, sizeof(pathBuffer)))
                 script.ScriptPath = pathBuffer;
 
-            if (ImGui::Button("Browse..."))
+            if (ImGui::NostalgiaButton("Browse..."))
             {
                 const char* filterPatterns[1] = { "*.as" };
                 const char* chosen = tinyfd_openFileDialog("Choose a script", nullptr, 1, filterPatterns, "AngelScript", 0);
@@ -608,7 +970,7 @@ namespace
             }
 
             ImGui::SameLine();
-            if (ImGui::Button("Clear"))
+            if (ImGui::NostalgiaButton("Clear"))
                 script.ScriptPath.clear();
 
             char classBuffer[128]{};
@@ -632,7 +994,7 @@ namespace
                         if (field.Type == "bool")
                         {
                             bool value = current == "true" || current == "1";
-                            changed = ImGui::Checkbox(field.Label.c_str(), &value);
+                            changed = ImGui::NostalgiaCheckbox(field.Label.c_str(), &value);
                             if (changed) script.ExposedFields[field.Name] = value ? "true" : "false";
                         }
                         else if (field.Type == "int" || field.Type == "uint")
@@ -683,7 +1045,7 @@ namespace
             std::strncpy(pathBuffer, audio.AudioPath.c_str(), sizeof(pathBuffer) - 1);
             if (ImGui::InputText("Audio File", pathBuffer, sizeof(pathBuffer)))
                 audio.AudioPath = pathBuffer;
-            if (ImGui::Button("Browse Audio..."))
+            if (ImGui::NostalgiaButton("Browse Audio..."))
             {
                 const char* patterns[] = { "*.wav", "*.mp3", "*.flac", "*.ogg" };
                 const char* chosen = tinyfd_openFileDialog("Choose audio", nullptr, 4, patterns, "Audio", 0);
@@ -696,12 +1058,12 @@ namespace
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Clear Audio")) audio.AudioPath.clear();
+            if (ImGui::NostalgiaButton("Clear Audio")) audio.AudioPath.clear();
             ImGui::DragFloat("Volume", &audio.Volume, 0.01f, 0.0f, 4.0f);
             ImGui::DragFloat("Pitch", &audio.Pitch, 0.01f, 0.01f, 4.0f);
-            ImGui::Checkbox("Looping", &audio.Looping);
-            ImGui::Checkbox("Play On Start", &audio.PlayOnStart);
-            ImGui::Checkbox("Spatial 3D", &audio.Spatial);
+            ImGui::NostalgiaCheckbox("Looping", &audio.Looping);
+            ImGui::NostalgiaCheckbox("Play On Start", &audio.PlayOnStart);
+            ImGui::NostalgiaCheckbox("Spatial 3D", &audio.Spatial);
             if (audio.Spatial)
             {
                 ImGui::DragFloat("Min Distance", &audio.MinDistance, 0.1f, 0.0f, 10000.0f);
@@ -763,11 +1125,11 @@ namespace
                     DrawTextureSlot("Roughness Map", slot.RoughnessMap);
                     DrawTextureSlot("Metallic Map", slot.MetallicMap);
                     DrawTextureSlot("AO Map", slot.AOMap);
-                    ImGui::Checkbox("Roughness map is packed (glTF)", &slot.PackedMetallicRoughness);
+                    ImGui::NostalgiaCheckbox("Roughness map is packed (glTF)", &slot.PackedMetallicRoughness);
                     if (slot.PackedMetallicRoughness)
                         ImGui::TextDisabled("Roughness = G, Metallic = B of the Roughness Map; the sliders scale them. Metallic Map is ignored.");
 
-                    if (material.Slots.size() > 1 && ImGui::Button("Remove Slot"))
+                    if (material.Slots.size() > 1 && ImGui::NostalgiaButton("Remove Slot"))
                         removeIndex = i;   // erased after the loop, so the vector isn't changed mid-iteration
 
                     ImGui::TreePop();
@@ -780,7 +1142,7 @@ namespace
                 material.Slots.erase(material.Slots.begin() + removeIndex);
 
             ImGui::Separator();
-            if (ImGui::Button("Add Slot"))
+            if (ImGui::NostalgiaButton("Add Slot"))
             {
                 Zeyrixon::MaterialSlot slot;
                 slot.SubmeshIndex = material.Slots.size() < submeshNames.size()
@@ -789,7 +1151,7 @@ namespace
             }
 
             ImGui::SameLine();
-            if (ImGui::Button("Load from .mtl..."))
+            if (ImGui::NostalgiaButton("Load from .mtl..."))
             {
                 const char* filterPatterns[1] = { "*.mtl" };
                 const char* chosen = tinyfd_openFileDialog("Choose a material file", nullptr, 1, filterPatterns, "MTL file", 0);
@@ -799,7 +1161,7 @@ namespace
 
             // Importing the builtin materials based on the mesh
             ImGui::SameLine();
-            if (ImGui::Button("Import Builtin"))
+            if (ImGui::NostalgiaButton("Import Builtin"))
             {
                 if (entity.HasComponent<Zeyrixon::MeshComponent>())
                 {
@@ -817,7 +1179,7 @@ namespace
 
             // glTF files carry their own materials: copy them into editable slots.
             ImGui::SameLine();
-            if (ImGui::Button("Import from model"))
+            if (ImGui::NostalgiaButton("Import from model"))
             {
                 if (entity.HasComponent<Zeyrixon::MeshComponent>())
                 {
@@ -837,7 +1199,7 @@ namespace
             if (ImGui::InputText("Behavior Tree File", pathBuffer, sizeof(pathBuffer)))
                 aiController.BehaviorTreePath = pathBuffer;
 
-            if (ImGui::Button("Browse Behavior Trees..."))
+            if (ImGui::NostalgiaButton("Browse Behavior Trees..."))
             {
                 const char* patterns[] = { "*.zbeht" };
                 const char* chosen = tinyfd_openFileDialog("Choose Behavior Tree", nullptr, 4, patterns, "BehaviorTree", 0);
@@ -1446,7 +1808,7 @@ namespace Editor
 
         ImGuiID dockMain = dockspaceId;
 
-        ImGuiID dockLeft = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Left, 0.20f, nullptr, &dockMain)u
+        ImGuiID dockLeft = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Left, 0.20f, nullptr, &dockMain);
         ImGuiID dockRight = ImGui::DockBuilderSplitNode(dockMain, ImGuiDir_Right, 0.20f, nullptr, &dockMain);
         
         ImGuiID dockRightBottom = ImGui::DockBuilderSplitNode(dockRight, ImGuiDir_Down, 0.35f, nullptr, &dockRight);
@@ -1594,12 +1956,12 @@ namespace Editor
         ImGui::TextDisabled("No project loaded.");
         ImGui::Spacing();
 
-        if (ImGui::Button("New Project", ImVec2(-1, 40)))
+        if (ImGui::NostalgiaButton("New Project", ImVec2(-1, 40)))
             NewProject();
 
         ImGui::Spacing();
 
-        if (ImGui::Button("Open Project", ImVec2(-1, 40)))
+        if (ImGui::NostalgiaButton("Open Project", ImVec2(-1, 40)))
             OpenProject();
 
         ImGui::End();
@@ -1826,13 +2188,38 @@ namespace Editor
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("View")) { ImGui::EndMenu(); }
-        if (ImGui::BeginMenu("Window")) { ImGui::EndMenu(); }
+        if (ImGui::BeginMenu("Window"))
+        {
+            if (ImGui::BeginMenu("Themes"))
+            {
+                if (ImGui::MenuItem("Dark Mode", "", false))
+                    Zeyrixon::Application::Get().GetImGuiLayer()->SetDarkThemeColors();
+                if (ImGui::MenuItem("ImGui Default Dark Mode", "", false))
+                    Zeyrixon::Application::Get().GetImGuiLayer()->SetImGuiDarkThemeColors();
+
+                if (ImGui::MenuItem("Light Mode", "", false))
+                    Zeyrixon::Application::Get().GetImGuiLayer()->SetLightThemeColors();
+                if (ImGui::MenuItem("ImGui Default Light Mode", "", false))
+                    Zeyrixon::Application::Get().GetImGuiLayer()->SetImGuiLightThemeColors();
+
+                if (ImGui::MenuItem("Dear Im Gui Classic Mode", "", false))
+                    Zeyrixon::Application::Get().GetImGuiLayer()->SetClassicImGuiThemeColors();
+
+                auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+                bool nostalgiaEnabled = imguiLayer->IsNostalgiaEnabled();
+                if (ImGui::NostalgiaCheckbox("Nostalgia Mode", &nostalgiaEnabled))
+                    imguiLayer->SetNostalgiaMode(nostalgiaEnabled);
+
+                ImGui::EndMenu();
+            }
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Help")) { ImGui::EndMenu(); }
 
         const float rightBlockWidth = 220.0f;
         ImGui::SameLine(ImGui::GetWindowWidth() - rightBlockWidth);
 
-        if (ImGui::Button(m_IsPlaying ? "Stop" : "Play", ImVec2(60, 0)) && m_ActiveWorld)
+        if (ImGui::NostalgiaButton(m_IsPlaying ? "Stop" : "Play", ImVec2(60, 0)) && m_ActiveWorld)
         {
             if (m_IsPlaying)
             {
@@ -1855,7 +2242,7 @@ namespace Editor
         }
 
         ImGui::SameLine();
-        if (ImGui::Button(m_ShowGameView ? "Game View" : "Editor View", ImVec2(140, 0)))
+        if (ImGui::NostalgiaButton(m_ShowGameView ? "Game View" : "Editor View", ImVec2(140, 0)))
             m_ShowGameView = !m_ShowGameView;
 
         ImGui::EndMenuBar();
@@ -1904,15 +2291,15 @@ namespace Editor
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.1f, 0.4f, 0.8f, 0.8f));
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
 
-                if (ImGui::Button("\uf245"))       { m_GizmoOperation = 0; }
+                if (ImGui::NostalgiaButton("\uf245"))       { m_GizmoOperation = 0; }
                 ImGui::SameLine();
-                if (ImGui::Button("\U000F01BE"))   { m_GizmoOperation = ImGuizmo::TRANSLATE; }
+                if (ImGui::NostalgiaButton("\U000F01BE"))   { m_GizmoOperation = ImGuizmo::TRANSLATE; }
                 ImGui::SameLine();
-                if (ImGui::Button("\U000F0D98"))   { m_GizmoOperation = ImGuizmo::ROTATE; }
+                if (ImGui::NostalgiaButton("\U000F0D98"))   { m_GizmoOperation = ImGuizmo::ROTATE; }
                 ImGui::SameLine();
-                if (ImGui::Button("\U000F0A68"))   { m_GizmoOperation = ImGuizmo::SCALE; }
+                if (ImGui::NostalgiaButton("\U000F0A68"))   { m_GizmoOperation = ImGuizmo::SCALE; }
                 ImGui::SameLine();
-                ImGui::Checkbox("Colliders", &m_ShowColliders);
+                ImGui::NostalgiaCheckbox("Colliders", &m_ShowColliders);
 
                 ImGui::PopStyleVar();
                 ImGui::PopStyleColor();
@@ -1935,13 +2322,13 @@ namespace Editor
                 float btnWidth1 = 60.0f;
                 currentX -= btnWidth1;
                 ImGui::SetCursorScreenPos(ImVec2(currentX, targetY));
-                if (ImGui::Button("2D View", ImVec2(btnWidth1, 0)))
+                if (ImGui::NostalgiaButton("2D View", ImVec2(btnWidth1, 0)))
                     m_EditorCamera.SetViewType(Editor::EditorCamera::ViewType::View2D);
 
                 float btnWidth2 = 60.0f;
                 currentX -= (btnWidth2 + itemSpacingX);
                 ImGui::SetCursorScreenPos(ImVec2(currentX, targetY));
-                if (ImGui::Button("3D View", ImVec2(btnWidth2, 0)))
+                if (ImGui::NostalgiaButton("3D View", ImVec2(btnWidth2, 0)))
                     m_EditorCamera.SetViewType(Editor::EditorCamera::ViewType::View3D);
 
                 float btnWidth3 = 100.0f;
@@ -1952,7 +2339,7 @@ namespace Editor
                 const char* viewModeName = m_EditorCamera.IsOrthographic() ? "Orthographic" : "Perspective";
                 const std::string viewModeLabel = std::string(viewModeName) + "###ViewMode";
 
-                if (ImGui::Button(viewModeLabel.c_str(), ImVec2(btnWidth3, 0)))
+                if (ImGui::NostalgiaButton(viewModeLabel.c_str(), ImVec2(btnWidth3, 0)))
                     ImGui::OpenPopup("ViewModePopup");
 
                 // Open the menu just below the button instead of at the mouse.
@@ -2276,7 +2663,7 @@ namespace Editor
 
             ImGui::PushID(info.Name.c_str());
 
-            bool open = ImGui::CollapsingHeader(info.Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+            bool open = ImGui::NostalgiaCollapsingHeader(info.Name.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
 
             bool removeRequested = false;
             if (!info.Core && ImGui::BeginPopupContextItem())
@@ -2319,7 +2706,7 @@ namespace Editor
 
         ImGui::Separator();
 
-        if (ImGui::Button("Add Component"))
+        if (ImGui::NostalgiaButton("Add Component"))
             ImGui::OpenPopup("AddComponentPopup");
 
         if (ImGui::BeginPopup("AddComponentPopup"))
@@ -2435,15 +2822,15 @@ namespace Editor
             m_LogVersion = version;
         }
 
-        if (ImGui::Button("Clear"))
+        if (ImGui::NostalgiaButton("Clear"))
             buffer->Clear();
 
         ImGui::SameLine();
-        ImGui::Checkbox("Auto-scroll", &m_LogAutoScroll);
+        ImGui::NostalgiaCheckbox("Auto-scroll", &m_LogAutoScroll);
 
         ImGui::SameLine();
         ImGui::SetNextItemWidth(100.0f);
-        ImGui::Combo("##LogLevel", &m_LogMinLevelIndex, k_LogLevelNames, IM_ARRAYSIZE(k_LogLevelNames));
+        ImGui::NostalgiaCombo("##LogLevel", &m_LogMinLevelIndex, k_LogLevelNames, IM_ARRAYSIZE(k_LogLevelNames));
 
         ImGui::SameLine();
         m_LogFilter.Draw("Filter", 200.0f);
@@ -2584,7 +2971,7 @@ namespace Editor
             if (icon && icon->IsLoaded())
                 ImGui::ImageButton("##thumb", (void*)(intptr_t)icon->GetRendererID(), ImVec2(thumbnailSize, thumbnailSize), ImVec2(0, 1), ImVec2(1, 0));
             else
-                ImGui::Button("##thumb", ImVec2(thumbnailSize, thumbnailSize));
+                ImGui::NostalgiaButton("##thumb", ImVec2(thumbnailSize, thumbnailSize));
 
             ImGui::PopStyleColor(3);
 
@@ -2685,10 +3072,10 @@ namespace Editor
             if (!m_RenameError.empty())
                 ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", m_RenameError.c_str());
 
-            if (ImGui::Button("OK"))
+            if (ImGui::NostalgiaButton("OK"))
                 confirm = true;
             ImGui::SameLine();
-            const bool cancel = ImGui::Button("Cancel");
+            const bool cancel = ImGui::NostalgiaButton("Cancel");
 
             if (confirm)
             {

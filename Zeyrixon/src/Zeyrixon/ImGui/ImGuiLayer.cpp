@@ -29,8 +29,6 @@ namespace Zeyrixon {
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
-		ImGui::StyleColorsDark();
-
 		ImGuiStyle& style = ImGui::GetStyle();
 		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
 		{
@@ -106,30 +104,119 @@ namespace Zeyrixon {
 
 	void ImGuiLayer::SetDarkThemeColors()
 	{
+		ImGui::StyleColorsDark();
+		m_CurrentTheme = Dark;
+
+		auto& style = ImGui::GetStyle();
+		style.FrameRounding = 3.0f;
+		style.GrabRounding = 3.0f;
+		style.TabRounding = 3.0f;
+		style.FrameBorderSize = 1.0f;
+		style.WindowBorderSize = 1.0f;
 		auto& colors = ImGui::GetStyle().Colors;
-		colors[ImGuiCol_WindowBg] = ImVec4{ 0.1f, 0.105f, 0.11f, 1.0f };
+		colors[ImGuiCol_WindowBg] = ImVec4(0.145f, 0.145f, 0.145f, 1.0f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.145f, 0.145f, 0.145f, 1.0f);
+		colors[ImGuiCol_PopupBg] = ImVec4(0.16f, 0.16f, 0.16f, 1.0f);
+		colors[ImGuiCol_Border] = ImVec4(0.30f, 0.30f, 0.30f, 1.0f);
+		colors[ImGuiCol_Text] = ImVec4(0.92f, 0.92f, 0.92f, 1.0f);
+		colors[ImGuiCol_TextDisabled] = ImVec4(0.58f, 0.58f, 0.58f, 1.0f);
+		colors[ImGuiCol_TextLink] = ImVec4(0.68f, 0.78f, 0.90f, 1.0f);
+		colors[ImGuiCol_TitleBg] = ImVec4(0.18f, 0.18f, 0.18f, 1.0f);
+		colors[ImGuiCol_TitleBgActive] = ImVec4(0.22f, 0.22f, 0.22f, 1.0f);
+		colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.16f, 0.16f, 0.16f, 1.0f);
+		colors[ImGuiCol_Button] = ImVec4(0.30f, 0.30f, 0.30f, 1.0f);
+		colors[ImGuiCol_ButtonHovered] = ImVec4(0.42f, 0.42f, 0.42f, 1.0f);
+		colors[ImGuiCol_ButtonActive] = ImVec4(0.24f, 0.24f, 0.24f, 1.0f);
+		colors[ImGuiCol_FrameBg] = ImVec4(0.20f, 0.20f, 0.20f, 1.0f);
+		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.29f, 0.29f, 0.29f, 1.0f);
+		colors[ImGuiCol_FrameBgActive] = ImVec4(0.25f, 0.25f, 0.25f, 1.0f);
+		colors[ImGuiCol_Header] = ImVec4(0.27f, 0.27f, 0.27f, 1.0f);
+		colors[ImGuiCol_HeaderHovered] = ImVec4(0.38f, 0.38f, 0.38f, 1.0f);
+		colors[ImGuiCol_HeaderActive] = ImVec4(0.33f, 0.33f, 0.33f, 1.0f);
+		colors[ImGuiCol_Tab] = ImVec4(0.22f, 0.22f, 0.22f, 1.0f);
+		colors[ImGuiCol_TabHovered] = ImVec4(0.42f, 0.42f, 0.42f, 1.0f);
+		colors[ImGuiCol_TabSelected] = ImVec4(0.32f, 0.32f, 0.32f, 1.0f);
+		colors[ImGuiCol_TabSelectedOverline] = ImVec4(0.63f, 0.63f, 0.63f, 1.0f);
+		colors[ImGuiCol_TabUnfocused] = ImVec4(0.18f, 0.18f, 0.18f, 1.0f);
+		colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.26f, 0.26f, 0.26f, 1.0f);
+		colors[ImGuiCol_CheckMark] = ImVec4(0.88f, 0.88f, 0.88f, 1.0f);
+	}
 
-		colors[ImGuiCol_Header] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-		colors[ImGuiCol_HeaderHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-		colors[ImGuiCol_HeaderActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
+	void ImGuiLayer::SetLightThemeColors()
+	{
+		ImGui::StyleColorsLight();
+		m_CurrentTheme = Light;
 
-		colors[ImGuiCol_Button] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-		colors[ImGuiCol_ButtonHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-		colors[ImGuiCol_ButtonActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
+		auto& style = ImGui::GetStyle();
+		style.FrameRounding = 3.0f;
+		style.GrabRounding = 3.0f;
+		style.TabRounding = 3.0f;
+		style.FrameBorderSize = 1.0f;
+		style.WindowBorderSize = 1.0f;
+		auto& colors = ImGui::GetStyle().Colors;
+		colors[ImGuiCol_WindowBg] = ImVec4(0.91f, 0.91f, 0.91f, 1.0f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.94f, 0.94f, 0.94f, 1.0f);
+		colors[ImGuiCol_PopupBg] = ImVec4(0.96f, 0.96f, 0.96f, 1.0f);
+		colors[ImGuiCol_Border] = ImVec4(0.58f, 0.61f, 0.64f, 1.0f);
+		colors[ImGuiCol_Text] = ImVec4(0.12f, 0.12f, 0.12f, 1.0f);
+		colors[ImGuiCol_TextDisabled] = ImVec4(0.43f, 0.43f, 0.43f, 1.0f);
+		colors[ImGuiCol_TextLink] = ImVec4(0.08f, 0.32f, 0.56f, 1.0f);
+		colors[ImGuiCol_TitleBg] = ImVec4(0.78f, 0.79f, 0.80f, 1.0f);
+		colors[ImGuiCol_TitleBgActive] = ImVec4(0.84f, 0.85f, 0.86f, 1.0f);
+		colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.78f, 0.79f, 0.80f, 1.0f);
+		colors[ImGuiCol_Button] = ImVec4(0.67f, 0.69f, 0.71f, 1.0f);
+		colors[ImGuiCol_ButtonHovered] = ImVec4(0.76f, 0.80f, 0.84f, 1.0f);
+		colors[ImGuiCol_ButtonActive] = ImVec4(0.58f, 0.64f, 0.70f, 1.0f);
+		colors[ImGuiCol_FrameBg] = ImVec4(0.78f, 0.79f, 0.80f, 1.0f);
+		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.83f, 0.86f, 0.89f, 1.0f);
+		colors[ImGuiCol_FrameBgActive] = ImVec4(0.72f, 0.77f, 0.82f, 1.0f);
+		colors[ImGuiCol_Header] = ImVec4(0.72f, 0.74f, 0.76f, 1.0f);
+		colors[ImGuiCol_HeaderHovered] = ImVec4(0.78f, 0.82f, 0.86f, 1.0f);
+		colors[ImGuiCol_HeaderActive] = ImVec4(0.66f, 0.72f, 0.78f, 1.0f);
+		colors[ImGuiCol_Tab] = ImVec4(0.73f, 0.75f, 0.77f, 1.0f);
+		colors[ImGuiCol_TabHovered] = ImVec4(0.84f, 0.87f, 0.90f, 1.0f);
+		colors[ImGuiCol_TabSelected] = ImVec4(0.92f, 0.93f, 0.94f, 1.0f);
+		colors[ImGuiCol_TabSelectedOverline] = ImVec4(0.28f, 0.54f, 0.78f, 1.0f);
+		colors[ImGuiCol_TabUnfocused] = ImVec4(0.78f, 0.79f, 0.80f, 1.0f);
+		colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.86f, 0.87f, 0.88f, 1.0f);
+		colors[ImGuiCol_CheckMark] = ImVec4(0.20f, 0.48f, 0.76f, 1.0f);
+		colors[ImGuiCol_SliderGrab] = ImVec4(0.46f, 0.62f, 0.77f, 1.0f);
+		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.24f, 0.48f, 0.72f, 1.0f);
+	}
 
-		colors[ImGuiCol_FrameBg] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
-		colors[ImGuiCol_FrameBgHovered] = ImVec4{ 0.3f, 0.305f, 0.31f, 1.0f };
-		colors[ImGuiCol_FrameBgActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
+	void ImGuiLayer::SetNostalgiaMode(bool enabled)
+	{
+		m_Nostalgia = enabled;
+		if (!enabled)
+		{
+			switch (m_CurrentTheme)
+			{
+			case Dark: SetDarkThemeColors(); break;
+			case Light: SetLightThemeColors(); break;
+			case ImGuiClassic: SetClassicImGuiThemeColors(); break;
+			case ImGuiDark: SetImGuiDarkThemeColors(); break;
+			case ImGuiLight: SetImGuiLightThemeColors(); break;
+			}
+			return;
+		}
+	}
 
-		colors[ImGuiCol_Tab] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-		colors[ImGuiCol_TabHovered] = ImVec4{ 0.38f, 0.3805f, 0.381f, 1.0f };
-		colors[ImGuiCol_TabActive] = ImVec4{ 0.28f, 0.2805f, 0.281f, 1.0f };
-		colors[ImGuiCol_TabUnfocused] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-		colors[ImGuiCol_TabUnfocusedActive] = ImVec4{ 0.2f, 0.205f, 0.21f, 1.0f };
+	void ImGuiLayer::SetClassicImGuiThemeColors()
+	{
+		ImGui::StyleColorsClassic();
+		m_CurrentTheme = ImGuiClassic;
+	}
 
-		colors[ImGuiCol_TitleBg] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-		colors[ImGuiCol_TitleBgActive] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
-		colors[ImGuiCol_TitleBgCollapsed] = ImVec4{ 0.15f, 0.1505f, 0.151f, 1.0f };
+	void ImGuiLayer::SetImGuiDarkThemeColors()
+	{
+		ImGui::StyleColorsDark();
+		m_CurrentTheme = ImGuiDark;
+	}
+
+	void ImGuiLayer::SetImGuiLightThemeColors()
+	{
+		ImGui::StyleColorsLight();
+		m_CurrentTheme = ImGuiLight;
 	}
 
 	uint32_t ImGuiLayer::GetActiveWidgetID() const
