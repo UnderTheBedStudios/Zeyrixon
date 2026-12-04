@@ -145,5 +145,9 @@ namespace Editor
         bool SavePrefab(Zeyrixon::World& world, Zeyrixon::Entity root, const std::string& path);
 
         void SaveEntityRecursive(Zeyrixon::World& world, Zeyrixon::Entity entity, pugi::xml_node node);
+
+        bool m_ShowPersonalizationDialog = false;
+        int m_CustomThemeBase = 0;
+        char m_CustomThemeName[96] = "My Theme";
     };
 }

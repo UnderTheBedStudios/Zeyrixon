@@ -31,9 +31,26 @@
 #include <sstream>
 #include <vector>
 #include <algorithm>
+#include <cstdlib>
 #include <limits>
 
 namespace fs = std::filesystem;
+
+namespace
+{
+    fs::path GetThemeDirectory()
+    {
+        const char* appData = std::getenv("APPDATA");
+        const char* home = std::getenv("HOME");
+        fs::path base = appData ? fs::path(appData) : (home ? fs::path(home) / ".config" : fs::current_path());
+        return base / "Zeyrixon" / "themes";
+    }
+
+    bool IsSafeThemeName(const std::string& name)
+    {
+        return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\") == std::string::npos;
+    }
+}
 
 namespace ImGui
 {
@@ -1829,6 +1846,113 @@ namespace Editor
     {
         ImGuizmo::BeginFrame();
 
+        if (m_ShowPersonalizationDialog)
+        {
+            auto* imgui = Zeyrixon::Application::Get().GetImGuiLayer();
+            ImGui::SetNextWindowSize(ImVec2(520, 620), ImGuiCond_FirstUseEver);
+            ImGui::Begin("Personalization", &m_ShowPersonalizationDialog);
+            if (ImGui::BeginTabBar("PersonalizationTabs"))
+            {
+                if (ImGui::BeginTabItem("Themes"))
+                {
+                    ImGui::TextUnformatted("Choose a starting point");
+                    if (ImGui::Button("Zeyrixon Dark")) imgui->SetDarkThemeColors(); ImGui::SameLine();
+                    if (ImGui::Button("Zeyrixon Light")) imgui->SetLightThemeColors();
+                    if (ImGui::Button("ImGui Dark")) imgui->SetImGuiDarkThemeColors(); ImGui::SameLine();
+                    if (ImGui::Button("ImGui Light")) imgui->SetImGuiLightThemeColors(); ImGui::SameLine();
+                    if (ImGui::Button("Classic")) imgui->SetClassicImGuiThemeColors();
+
+                    ImGui::SeparatorText("Create a custom theme");
+                    if (ImGui::RadioButton("Based on current theme", &m_CustomThemeBase, 0)) {}
+                    ImGui::SameLine();
+                    if (ImGui::RadioButton("Based on dark", &m_CustomThemeBase, 1)) imgui->SetDarkThemeColors();
+                    ImGui::SameLine();
+                    if (ImGui::RadioButton("Based on light", &m_CustomThemeBase, 2)) imgui->SetLightThemeColors();
+                    auto& style = ImGui::GetStyle();
+                    ImGui::TextUnformatted("Colors");
+                    const ImGuiCol editableColors[] = { ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_PopupBg,
+                        ImGuiCol_Text, ImGuiCol_TextDisabled, ImGuiCol_Border, ImGuiCol_Button,
+                        ImGuiCol_ButtonHovered, ImGuiCol_ButtonActive, ImGuiCol_FrameBg,
+                        ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_Header,
+                        ImGuiCol_HeaderHovered, ImGuiCol_HeaderActive, ImGuiCol_Tab,
+                        ImGuiCol_TabHovered, ImGuiCol_TabSelected, ImGuiCol_CheckMark,
+                        ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive };
+                    for (ImGuiCol color : editableColors)
+                    {
+                        ImGui::PushID(static_cast<int>(color));
+                        ImGui::ColorEdit4(ImGui::GetStyleColorName(color), &style.Colors[color].x,
+                            ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview);
+                        ImGui::PopID();
+                    }
+                    ImGui::SeparatorText("Shape and spacing");
+                    ImGui::SliderFloat("Window rounding", &style.WindowRounding, 0.0f, 16.0f);
+                    ImGui::SliderFloat("Frame rounding", &style.FrameRounding, 0.0f, 16.0f);
+                    ImGui::SliderFloat("Tab rounding", &style.TabRounding, 0.0f, 16.0f);
+                    ImGui::SliderFloat("Frame border", &style.FrameBorderSize, 0.0f, 2.0f);
+                    ImGui::SliderFloat("Window padding", &style.WindowPadding.x, 0.0f, 24.0f, "%.0f px");
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(70);
+                    ImGui::SliderFloat("##WindowPaddingY", &style.WindowPadding.y, 0.0f, 24.0f, "%.0f px");
+                    ImGui::InputText("Theme name", m_CustomThemeName, sizeof(m_CustomThemeName));
+                    const std::string themeName(m_CustomThemeName);
+                    if (ImGui::Button("Save custom theme") && IsSafeThemeName(themeName))
+                    {
+                        std::error_code ec;
+                        fs::create_directories(GetThemeDirectory(), ec);
+                        std::ofstream file(GetThemeDirectory() / (themeName + ".ini"));
+                        if (file)
+                        {
+                            file << "[Theme]\n" << "name=" << themeName << '\n';
+                            for (int i = 0; i < ImGuiCol_COUNT; ++i)
+                            {
+                                const ImVec4& c = style.Colors[i];
+                                file << "color." << i << '=' << c.x << ',' << c.y << ',' << c.z << ',' << c.w << '\n';
+                            }
+                            file << "window_rounding=" << style.WindowRounding << '\n'
+                                 << "frame_rounding=" << style.FrameRounding << '\n'
+                                 << "tab_rounding=" << style.TabRounding << '\n'
+                                 << "frame_border=" << style.FrameBorderSize << '\n'
+                                 << "window_padding=" << style.WindowPadding.x << ',' << style.WindowPadding.y << '\n';
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Load custom theme"))
+                    {
+                        std::ifstream file(GetThemeDirectory() / (themeName + ".ini"));
+                        std::string line;
+                        while (std::getline(file, line))
+                        {
+                            const auto equals = line.find('=');
+                            if (equals == std::string::npos) continue;
+                            const std::string key = line.substr(0, equals);
+                            std::istringstream values(line.substr(equals + 1));
+                            if (key.rfind("color.", 0) == 0)
+                            {
+                                int index = -1; try { index = std::stoi(key.substr(6)); } catch (...) { continue; }
+                                ImVec4 color; char comma1, comma2, comma3;
+                                if (index >= 0 && index < ImGuiCol_COUNT && values >> color.x >> comma1 >> color.y >> comma2 >> color.z >> comma3 >> color.w
+                                    && comma1 == ',' && comma2 == ',' && comma3 == ',') style.Colors[index] = color;
+                            }
+                            else if (key == "window_rounding") values >> style.WindowRounding;
+                            else if (key == "frame_rounding") values >> style.FrameRounding;
+                            else if (key == "tab_rounding") values >> style.TabRounding;
+                            else if (key == "frame_border") values >> style.FrameBorderSize;
+                            else if (key == "window_padding") { char comma; values >> style.WindowPadding.x >> comma >> style.WindowPadding.y; }
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Delete custom theme") && IsSafeThemeName(themeName))
+                    {
+                        std::error_code ec;
+                        fs::remove(GetThemeDirectory() / (themeName + ".ini"), ec);
+                    }
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
+            ImGui::End();
+        }
+
         m_ViewportHovered = false;
         Zeyrixon::Application::Get().GetImGuiLayer()->BlockEvents(true);
 
@@ -2185,6 +2309,7 @@ namespace Editor
         {
             if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !m_IsPlaying && m_History.CanUndo())) Undo();
             if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !m_IsPlaying && m_History.CanRedo())) Redo();
+            if (ImGui::MenuItem("Personalization", "", false, !m_ShowPersonalizationDialog)) m_ShowPersonalizationDialog = true;
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("View")) { ImGui::EndMenu(); }
