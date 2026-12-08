@@ -114,8 +114,8 @@ namespace Zeyrixon {
 		style.FrameBorderSize = 1.0f;
 		style.WindowBorderSize = 1.0f;
 		auto& colors = ImGui::GetStyle().Colors;
-		colors[ImGuiCol_WindowBg] = ImVec4(0.145f, 0.145f, 0.145f, 1.0f);
-		colors[ImGuiCol_ChildBg] = ImVec4(0.145f, 0.145f, 0.145f, 1.0f);
+		colors[ImGuiCol_WindowBg] = ImVec4(0.145f, 0.145f, 0.145f, 0.78f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.145f, 0.145f, 0.145f, 0.78f);
 		colors[ImGuiCol_PopupBg] = ImVec4(0.16f, 0.16f, 0.16f, 1.0f);
 		colors[ImGuiCol_Border] = ImVec4(0.30f, 0.30f, 0.30f, 1.0f);
 		colors[ImGuiCol_Text] = ImVec4(0.92f, 0.92f, 0.92f, 1.0f);
@@ -154,8 +154,8 @@ namespace Zeyrixon {
 		style.FrameBorderSize = 1.0f;
 		style.WindowBorderSize = 1.0f;
 		auto& colors = ImGui::GetStyle().Colors;
-		colors[ImGuiCol_WindowBg] = ImVec4(0.91f, 0.91f, 0.91f, 1.0f);
-		colors[ImGuiCol_ChildBg] = ImVec4(0.94f, 0.94f, 0.94f, 1.0f);
+		colors[ImGuiCol_WindowBg] = ImVec4(0.91f, 0.91f, 0.91f, 0.78f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.94f, 0.94f, 0.94f, 0.78f);
 		colors[ImGuiCol_PopupBg] = ImVec4(0.96f, 0.96f, 0.96f, 1.0f);
 		colors[ImGuiCol_Border] = ImVec4(0.58f, 0.61f, 0.64f, 1.0f);
 		colors[ImGuiCol_Text] = ImVec4(0.12f, 0.12f, 0.12f, 1.0f);

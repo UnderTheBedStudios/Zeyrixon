@@ -412,6 +412,221 @@ namespace ImGui
         return NostalgiaComboDef(label, current_item, NostalgiaComboItemsGetter,
             (void*)items, items_count, height_in_items);
     }
+
+    static const ImGuiDataTypeInfo GDataTypeInfo[] =
+    {
+        { sizeof(char),             "S8",   "%d",   "%d"    },  // ImGuiDataType_S8
+        { sizeof(unsigned char),    "U8",   "%u",   "%u"    },
+        { sizeof(short),            "S16",  "%d",   "%d"    },  // ImGuiDataType_S16
+        { sizeof(unsigned short),   "U16",  "%u",   "%u"    },
+        { sizeof(int),              "S32",  "%d",   "%d"    },  // ImGuiDataType_S32
+        { sizeof(unsigned int),     "U32",  "%u",   "%u"    },
+    #ifdef _MSC_VER
+        { sizeof(ImS64),            "S64",  "%I64d","%I64d" },  // ImGuiDataType_S64
+        { sizeof(ImU64),            "U64",  "%I64u","%I64u" },
+    #else
+        { sizeof(ImS64),            "S64",  "%lld", "%lld"  },  // ImGuiDataType_S64
+        { sizeof(ImU64),            "U64",  "%llu", "%llu"  },
+    #endif
+        { sizeof(float),            "float", "%.3f","%f"    },  // ImGuiDataType_Float (float are promoted to double in va_arg)
+        { sizeof(double),           "double","%f",  "%lf"   },  // ImGuiDataType_Double
+        { sizeof(bool),             "bool", "%d",   "%d"    },  // ImGuiDataType_Bool
+        { 0,                        "char*","%s",   "%s"    },  // ImGuiDataType_String
+    };
+
+    static const ImU32 GDefaultRgbaColorMarkers[4] =
+    {
+        IM_COL32(240,20,20,255), IM_COL32(20,240,20,255), IM_COL32(20,20,240,255), IM_COL32(140,140,140,255)
+    };
+
+    static const float          DRAGDROP_HOLD_TO_OPEN_TIMER = 0.70f;
+    static const float          DRAG_MOUSE_THRESHOLD_FACTOR = 0.50f;
+
+    static bool TempInputIsClampEnabled(ImGuiSliderFlags flags, ImGuiDataType data_type, const void* p_min, const void* p_max)
+    {
+        if ((flags & ImGuiSliderFlags_ClampOnInput) && (p_min != NULL || p_max != NULL))
+        {
+            const int clamp_range_dir = (p_min != NULL && p_max != NULL) ? ImGui::DataTypeCompare(data_type, p_min, p_max) : 0; // -1 when *p_min < *p_max, == 0 when *p_min == *p_max
+            if (p_min == NULL || p_max == NULL || clamp_range_dir < 0)
+                return true;
+            if (clamp_range_dir == 0)
+                return ImGui::DataTypeIsZero(data_type, p_min) ? ((flags & ImGuiSliderFlags_ClampZeroRange) != 0) : true;
+        }
+        return false;
+    }
+
+    bool XYZDragScalar(const char* label, ImGuiDataType data_type, void* p_data, float v_speed, const void* p_min, const void* p_max, const char* format, ImGuiSliderFlags flags)
+    {
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+
+        ImGuiContext& g = *GImGui;
+        const ImGuiStyle& style = g.Style;
+        const ImGuiID id = window->GetID(label);
+        const float w = CalcItemWidth();
+        const ImU32 color_marker = (g.NextItemData.HasFlags & ImGuiNextItemDataFlags_HasColorMarker) ? g.NextItemData.ColorMarker : 0;
+
+        const char* label_end = FindRenderedTextEnd(label);
+        const ImVec2 label_size = CalcTextSize(label, label_end, false);
+        const ImVec2 item_pos = window->DC.CursorPos;
+        const float frame_height = label_size.y + style.FramePadding.y * 2.0f;
+        const float component_label_width = label_size.x > 0.0f ? frame_height : 0.0f;
+        const float label_gap = component_label_width > 0.0f ? style.ItemInnerSpacing.x : 0.0f;
+        const ImRect frame_bb(ImVec2(item_pos.x + component_label_width + label_gap, item_pos.y),
+            ImVec2(item_pos.x + component_label_width + label_gap + w, item_pos.y + frame_height));
+        const ImRect total_bb(item_pos, frame_bb.Max);
+
+        const bool temp_input_allowed = (flags & ImGuiSliderFlags_NoInput) == 0;
+        ItemSize(total_bb, style.FramePadding.y);
+        if (!ItemAdd(total_bb, id, &frame_bb, temp_input_allowed ? ImGuiItemFlags_Inputable : 0))
+            return false;
+
+        // Default format string when passing NULL
+        if (format == NULL)
+            format = DataTypeGetInfo(data_type)->PrintFmt;
+
+        const bool hovered = ItemHoverable(frame_bb, id, g.LastItemData.ItemFlags);
+        bool temp_input_is_active = temp_input_allowed && TempInputIsActive(id);
+        if (!temp_input_is_active)
+        {
+            // Tabbing or Ctrl+Click on Drag turns it into an InputText
+            const bool clicked = hovered && IsMouseClicked(0, ImGuiInputFlags_None, id);
+            const bool double_clicked = (hovered && g.IO.MouseClickedCount[0] == 2 && TestKeyOwner(ImGuiKey_MouseLeft, id));
+            const bool make_active = (clicked || double_clicked || g.NavActivateId == id);
+            if (make_active && (clicked || double_clicked))
+                SetKeyOwner(ImGuiKey_MouseLeft, id);
+            if (make_active && temp_input_allowed)
+                if ((clicked && g.IO.KeyCtrl) || double_clicked || (g.NavActivateId == id && (g.NavActivateFlags & ImGuiActivateFlags_PreferInput)))
+                    temp_input_is_active = true;
+
+            // (Optional) simple click (without moving) turns Drag into an InputText
+            if (g.IO.ConfigDragClickToInputText && temp_input_allowed && !temp_input_is_active)
+                if (g.ActiveId == id && hovered && g.IO.MouseReleased[0] && !IsMouseDragPastThreshold(0, g.IO.MouseDragThreshold * DRAG_MOUSE_THRESHOLD_FACTOR))
+                {
+                    g.NavActivateId = id;
+                    g.NavActivateFlags = ImGuiActivateFlags_PreferInput;
+                    temp_input_is_active = true;
+                }
+
+            // Store initial value (not used by main lib but available as a convenience but some mods e.g. to revert)
+            if (make_active)
+                memcpy(&g.ActiveIdValueOnActivation, p_data, DataTypeGetInfo(data_type)->Size);
+
+            if (make_active && !temp_input_is_active)
+            {
+                SetActiveID(id, window);
+                SetFocusID(id, window);
+                FocusWindow(window);
+                g.ActiveIdUsingNavDirMask = (1 << ImGuiDir_Left) | (1 << ImGuiDir_Right);
+            }
+        }
+
+        if (temp_input_is_active)
+        {
+            const bool clamp_enabled = TempInputIsClampEnabled(flags, data_type, p_min, p_max);
+            return TempInputScalar(frame_bb, id, label, data_type, p_data, format, clamp_enabled ? p_min : NULL, clamp_enabled ? p_max : NULL);
+        }
+
+        // Draw frame
+        const ImU32 frame_col = GetColorU32(g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+        RenderNavCursor(frame_bb, id);
+        RenderFrame(frame_bb.Min, frame_bb.Max, frame_col, false, style.FrameRounding);
+        RenderFrameBorder(frame_bb.Min, frame_bb.Max, g.Style.FrameRounding);
+
+        // Drag behavior
+        const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
+        if (value_changed)
+            MarkItemEdited(id);
+
+
+        // Display value using user-provided display format so user can add prefix/suffix/decorations to the value.
+        const bool is_mixed = (g.LastItemData.ItemFlags & ImGuiItemFlags_MixedValue) != 0;
+        char value_buf[64];
+        const char* value_buf_end = value_buf + DataTypeFormatString(value_buf, IM_COUNTOF(value_buf), data_type, p_data, (is_mixed && g.MixedValueLabel != NULL) ? g.MixedValueLabel : format);
+        if (g.LogEnabled)
+            LogSetNextTextDecoration("{", "}");
+        if (is_mixed)
+            PushStyleColor(ImGuiCol_Text, g.Style.Colors[ImGuiCol_TextMixedValue]);
+        RenderTextClipped(frame_bb.Min, frame_bb.Max, value_buf, value_buf_end, NULL, ImVec2(0.5f, 0.5f));
+        if (is_mixed)
+            PopStyleColor();
+
+        if (label_size.x > 0.0f)
+        {
+            const ImVec2 label_min(item_pos.x, item_pos.y);
+            const ImVec2 label_max(label_min.x + component_label_width, item_pos.y + frame_height);
+            const ImU32 label_color = color_marker != 0 ? GetColorU32(color_marker) : GetColorU32(ImGuiCol_Text);
+            window->DrawList->AddRectFilled(label_min, label_max, label_color);
+            if (color_marker != 0)
+                PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+            RenderTextClipped(label_min, label_max, label, label_end, &label_size, ImVec2(0.5f, 0.5f));
+            if (color_marker != 0)
+                PopStyleColor();
+        }
+
+        IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags | (temp_input_allowed ? ImGuiItemStatusFlags_Inputable : 0));
+        return value_changed;
+    }
+
+    bool XYZDragScalarN(const char* label, ImGuiDataType data_type, void* p_data, int components, float v_speed, const void* p_min, const void* p_max, const char* format, ImGuiSliderFlags flags)
+    {
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+
+        ImGuiContext& g = *GImGui;
+        bool value_changed = false;
+        BeginGroup();
+        PushID(label);
+        PushMultiItemsWidths(components, CalcItemWidth());
+        size_t type_size = GDataTypeInfo[data_type].Size;
+        for (int i = 0; i < components; i++)
+        {
+            PushID(i);
+            if (i > 0)
+                SameLine(0, g.Style.ItemInnerSpacing.x);
+            if (i < IM_ARRAYSIZE(GDefaultRgbaColorMarkers))
+                SetNextItemColorMarker(GDefaultRgbaColorMarkers[i]);
+
+            const char* label;
+            switch (i)
+            {
+                case 0:
+                    label = "X";
+                    break;
+                case 1:
+                    label = "Y";
+                    break;
+                case 2:
+                    label = "Z";
+                    break;
+                case 3:
+                    label = "W";
+                    break;
+            }
+            value_changed |= XYZDragScalar(label, data_type, p_data, v_speed, p_min, p_max, format, flags);
+            PopID();
+            PopItemWidth();
+            p_data = (void*)((char*)p_data + type_size);
+        }
+        PopID();
+
+        const char* label_end = FindRenderedTextEnd(label);
+        if (label != label_end)
+        {
+            SameLine(0, g.Style.ItemInnerSpacing.x);
+            TextEx(label, label_end);
+        }
+
+        EndGroup();
+        return value_changed;
+    }
+
+    bool XYZDragFloat3(const char* label, float v[3], float v_speed = 1.f, float v_min = 0.0f, float v_max = 0.0f, const char* format = "%.3f", ImGuiSliderFlags flags = 0)
+    {
+        return XYZDragScalarN(label, ImGuiDataType_Float, v, 3, v_speed, &v_min, &v_max, format, flags);
+    }
 }
 
 namespace
@@ -585,14 +800,14 @@ namespace
         {
             auto& transform = entity.GetComponent<Zeyrixon::TransformComponent>();
 
-            ImGui::DragFloat3("Position", &transform.Position.x, 0.1f);
+            ImGui::XYZDragFloat3("Position", &transform.Position.x, 0.1f);
 
             // Stored in radians, edited in degrees.
             glm::vec3 rotationDegrees = glm::degrees(transform.Rotation);
-            if (ImGui::DragFloat3("Rotation", &rotationDegrees.x, 0.5f))
+            if (ImGui::XYZDragFloat3("Rotation", &rotationDegrees.x, 0.5f))
                 transform.Rotation = glm::radians(rotationDegrees);
 
-            ImGui::DragFloat3("Scale", &transform.Scale.x, 0.1f);
+            ImGui::XYZDragFloat3("Scale", &transform.Scale.x, 0.1f);
         });
 
         SetInspector("Camera", [](Zeyrixon::Entity entity)
@@ -691,12 +906,12 @@ namespace
                     if (ImGui::NostalgiaCombo("Shape", &shape, shapeNames, IM_ARRAYSIZE(shapeNames)))
                         slot.Shape = static_cast<Zeyrixon::ColliderShape>(shape);
 
-                    ImGui::DragFloat3("Center", &slot.Offset.x, 0.05f);
+                    ImGui::XYZDragFloat3("Center", &slot.Offset.x, 0.05f);
 
                     switch (slot.Shape)
                     {
                         case Zeyrixon::ColliderShape::Box:
-                            ImGui::DragFloat3("Half Extents", &slot.HalfExtents.x, 0.05f, minSize, 10000.0f);
+                            ImGui::XYZDragFloat3("Half Extents", &slot.HalfExtents.x, 0.05f, minSize, 10000.0f);
                             break;
 
                         case Zeyrixon::ColliderShape::Sphere:
@@ -1042,7 +1257,7 @@ namespace
                         {
                             glm::vec3 value(0.f); std::istringstream in(current); char a = 0, b = 0;
                             in >> value.x >> a >> value.y >> b >> value.z;
-                            changed = ImGui::DragFloat3(field.Label.c_str(), &value.x, 0.05f);
+                            changed = ImGui::XYZDragFloat3(field.Label.c_str(), &value.x, 0.05f);
                             if (changed)
                             {
                                 std::ostringstream out; out << value.x << ',' << value.y << ',' << value.z;
@@ -1856,11 +2071,11 @@ namespace Editor
                 if (ImGui::BeginTabItem("Themes"))
                 {
                     ImGui::TextUnformatted("Choose a starting point");
-                    if (ImGui::Button("Zeyrixon Dark")) imgui->SetDarkThemeColors(); ImGui::SameLine();
-                    if (ImGui::Button("Zeyrixon Light")) imgui->SetLightThemeColors();
-                    if (ImGui::Button("ImGui Dark")) imgui->SetImGuiDarkThemeColors(); ImGui::SameLine();
-                    if (ImGui::Button("ImGui Light")) imgui->SetImGuiLightThemeColors(); ImGui::SameLine();
-                    if (ImGui::Button("Classic")) imgui->SetClassicImGuiThemeColors();
+                    if (ImGui::NostalgiaButton("Zeyrixon Dark")) imgui->SetDarkThemeColors(); ImGui::SameLine();
+                    if (ImGui::NostalgiaButton("Zeyrixon Light")) imgui->SetLightThemeColors();
+                    if (ImGui::NostalgiaButton("ImGui Dark")) imgui->SetImGuiDarkThemeColors(); ImGui::SameLine();
+                    if (ImGui::NostalgiaButton("ImGui Light")) imgui->SetImGuiLightThemeColors(); ImGui::SameLine();
+                    if (ImGui::NostalgiaButton("Classic")) imgui->SetClassicImGuiThemeColors();
 
                     ImGui::SeparatorText("Create a custom theme");
                     if (ImGui::RadioButton("Based on current theme", &m_CustomThemeBase, 0)) {}
@@ -1895,7 +2110,7 @@ namespace Editor
                     ImGui::SliderFloat("##WindowPaddingY", &style.WindowPadding.y, 0.0f, 24.0f, "%.0f px");
                     ImGui::InputText("Theme name", m_CustomThemeName, sizeof(m_CustomThemeName));
                     const std::string themeName(m_CustomThemeName);
-                    if (ImGui::Button("Save custom theme") && IsSafeThemeName(themeName))
+                    if (ImGui::NostalgiaButton("Save custom theme") && IsSafeThemeName(themeName))
                     {
                         std::error_code ec;
                         fs::create_directories(GetThemeDirectory(), ec);
@@ -1916,7 +2131,7 @@ namespace Editor
                         }
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button("Load custom theme"))
+                    if (ImGui::NostalgiaButton("Load custom theme"))
                     {
                         std::ifstream file(GetThemeDirectory() / (themeName + ".ini"));
                         std::string line;
@@ -1941,7 +2156,7 @@ namespace Editor
                         }
                     }
                     ImGui::SameLine();
-                    if (ImGui::Button("Delete custom theme") && IsSafeThemeName(themeName))
+                    if (ImGui::NostalgiaButton("Delete custom theme") && IsSafeThemeName(themeName))
                     {
                         std::error_code ec;
                         fs::remove(GetThemeDirectory() / (themeName + ".ini"), ec);
@@ -2768,7 +2983,7 @@ namespace Editor
                 ImGui::TextDisabled("0 = only lights light the scene.");
 
                 glm::vec3 gravity = m_ActiveWorld->GetGravity();
-                if (ImGui::DragFloat3("Gravity", &gravity.x, 0.05f))
+                if (ImGui::XYZDragFloat3("Gravity", &gravity.x, 0.05f))
                     m_ActiveWorld->SetGravity(gravity);
                 ImGui::TextDisabled("Units per second squared. Read when Play starts.");
             }
