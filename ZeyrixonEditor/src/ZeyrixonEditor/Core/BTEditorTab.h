@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ZeyrixonEditor/Core/EditorElements.h>
 #include <Zeyrixon/World/BehaviorTree.h>
 #include <Zeyrixon/Scripting/ScriptEngine.h>
 
@@ -162,7 +163,7 @@ namespace Editor
             Nodes.clear();
             Links.clear();
             NextID = 1;
-            TreeName = root.attribute("Name").as_string("NewBT");
+            TreeName = root.attribute("Name").as_string();
             const bool needsVerticalMigration = std::string(root.attribute("VerticalFlow").as_string()) != "BottomToTop";
 
             for (pugi::xml_node n : root.children("Node"))
@@ -446,10 +447,10 @@ namespace Editor
         // Call between BeginTabItem and EndTabItem.
         void Draw()
         {
-            if (ImGui::Button("Save"))
+            if (ImGui::NostalgiaButton("Save"))
                 Save();
             ImGui::SameLine();
-            if (ImGui::Button("Fit View"))
+            if (ImGui::NostalgiaButton("Fit View"))
                 Fit = GraphEditor::Fit_AllNodes;
             ImGui::SameLine();
             ImGui::TextDisabled("%s", Status.empty() ? Path.string().c_str() : Status.c_str());
@@ -512,7 +513,7 @@ namespace Editor
                             Graph.Dirty = true;
                         }
                         ImGui::SameLine();
-                        if (ImGui::Button("Browse..."))
+                        if (ImGui::NostalgiaButton("Browse..."))
                         {
                             const char* patterns[] = { "*.as" };
                             const char* chosen = tinyfd_openFileDialog("Choose behavior task script",

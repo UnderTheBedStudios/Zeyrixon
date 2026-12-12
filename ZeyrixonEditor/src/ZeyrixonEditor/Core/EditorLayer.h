@@ -22,6 +22,7 @@
 #include <ZeyrixonEditor/Commands/CommandHistory.h>
 #include <ZeyrixonEditor/Commands/CommandsList.h>
 #include <ZeyrixonEditor/Core/BTEditorTab.h>
+#include <ZeyrixonEditor/Core/PrefabEditorTab.h>
 #include <vector>
 #include <optional>
 #include <string>
@@ -49,6 +50,7 @@ namespace Editor
         void LoadWorld(std::string worldPath);
 
         void LoadBTEditor(std::string btPath);
+        void LoadPrefabEditor(std::string prefabPath);
 
     private:
         std::shared_ptr<Zeyrixon::OpenGLFramebuffer> m_Framebuffer;
@@ -60,6 +62,7 @@ namespace Editor
         int m_GizmoOperation = 0; // 0 = select (no gizmo), otherwise, it will be ImGuizmo::OPERATION
 
         std::vector<std::unique_ptr<BTEditorTab>> m_BTEditors;
+        std::vector<std::unique_ptr<PrefabEditor>> m_PrefabEditors;
 
         void DrawGizmo();
         void DrawLightGizmos();   // icons at each light, plus range / direction outlines for the selected one
@@ -96,7 +99,9 @@ namespace Editor
         Zeyrixon::Entity m_HoveredLightGizmo;   // the light icon under the mouse this frame, if any
 
         // Physics gizmos. Handle ids are axis * 2 + (0 for the + side, 1 for the - side); -1 = none.
-        bool m_ShowColliders = true;            // draw every collider as a wireframe in the viewport
+        bool m_ShowColliders = false;           // draw every collider as a wireframe in the viewport
+        bool m_ShowGizmos = false;              // draw every gizmo
+        bool m_ShowGrid = true;                 // drow the grid
         int m_HoveredColliderHandle = -1;       // the resize handle under the mouse this frame
         int m_ActiveColliderHandle = -1;        // the resize handle being dragged
         float m_ColliderGrabOffset = 0.0f;      // how far from the handle's centre it was grabbed, so it doesn't jump
