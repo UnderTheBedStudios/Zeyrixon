@@ -1597,6 +1597,8 @@ namespace Editor
         }
 
         m_ViewportHovered = false;
+        for (auto& tab : m_PrefabEditors)
+            tab->ClearViewportHover();
         Zeyrixon::Application::Get().GetImGuiLayer()->BlockEvents(true);
 
         if (!m_ActiveProject)
@@ -1827,6 +1829,8 @@ namespace Editor
         /* In Game View the editor camera can't start a new drag, but it still finished one
            that's in progress, so the cursor always gets released. */
         m_EditorCamera.OnUpdate(dt, m_ViewportHovered && !m_ShowGameView);
+        for (auto& tab : m_PrefabEditors)
+            tab->OnUpdate(dt);
 
         if (m_IsPlaying && m_ActiveWorld)
         {
@@ -1950,11 +1954,20 @@ namespace Editor
         Zeyrixon::EventDispatcher dispatcher(e);
         dispatcher.Dispatch<Zeyrixon::MouseScrolledEvent>([this](Zeyrixon::MouseScrolledEvent& event)
         {
-            if (!m_ViewportHovered || m_ShowGameView)
-                return false;
-
-            m_EditorCamera.OnMouseScroll(event.GetYOffset());
-            return true;
+            if (m_ViewportHovered && !m_ShowGameView)
+            {
+                m_EditorCamera.OnMouseScroll(event.GetYOffset());
+                return true;
+            }
+            for (auto& tab : m_PrefabEditors)
+            {
+                if (tab->IsViewportHovered())
+                {
+                    tab->OnMouseScroll(event.GetYOffset());
+                    return true;
+                }
+            }
+            return false;
         });
     }
 
