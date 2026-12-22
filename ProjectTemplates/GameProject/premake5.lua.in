@@ -9,6 +9,8 @@
 -- variable (it wins over the path below) or edit the line.
 ZEYRIXON_DIR = os.getenv("ZEYRIXON_DIR") or "@ZEYRIXON_DIR@"
 
+require "export-compile-commands"
+
 -- Brings in ZeyrixonLink(): the engine's includes, libraries, defines and system libraries.
 include(ZEYRIXON_DIR .. "/premake/ZeyrixonGame.lua")
 
@@ -18,7 +20,7 @@ workspace "@PROJECT_ID@"
 	startproject "@PROJECT_ID@"
 
 project "@PROJECT_ID@"
-	kind "ConsoleApp"
+	kind "WindowedApp"
 	language "C++"
 	cppdialect "C++20"
 	staticruntime "Off"

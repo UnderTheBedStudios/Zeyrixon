@@ -24,8 +24,13 @@ namespace Zeyrixon { const std::string& GetRootPath(); }
 /* Just makes bits exist */
 #define BIT(x) (1 << x)
 
+
+/* Just makes it so that you can convert Macros into strings */
+#define STR_IMPL(x) #x
+#define STR(x) STR_IMPL(x);
+
 /* Root folder of the Zeyrixon install/checkout (always ends in '/').
    Resolved at runtime (see Paths.cpp) instead of being baked in at compile time, so a binary built on one
    machine (e.g. cross-compiled on Linux) still finds its assets on another. Yields a const char*. */
 #define Z_ROOT_PATH (::Zeyrixon::GetRootPath().c_str())
-#define Z_ENGINE_BUILD_PATH (Z_ENGINE_BUILD_DIR)
+#define STR(Z_ENGINE_BUILD_PATH (Z_ENGINE_BUILD_DIR))

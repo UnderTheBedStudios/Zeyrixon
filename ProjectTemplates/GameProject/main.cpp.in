@@ -23,7 +23,7 @@ namespace
             if (args.Count > 1)
                 manifest = args[1];
 
-            PushLayer(new Zeyrixon::RuntimeLayer(manifest));
+            PushLayer(dynamic_cast<Zeyrixon::Layer*>(new Zeyrixon::RuntimeLayer(manifest)));
         }
     };
 }

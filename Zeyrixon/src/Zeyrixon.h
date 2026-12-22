@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Zeyrixon/Core/Core.h>
+
 #include <Zeyrixon/Core/Application.h>
 #include <Zeyrixon/Core/Layer.h>
 #include <Zeyrixon/Core/Log.h>

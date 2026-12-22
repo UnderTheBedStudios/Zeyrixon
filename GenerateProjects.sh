@@ -48,8 +48,8 @@ cat > "$PROJECT_DIR/.vscode/c_cpp_properties.json" <<'EOF'
                 "${workspaceFolder}/TestProj/src"
             ],
             "compilerPath": "/usr/bin/g++",
-            "cStandard": "c17",
-            "cppStandard": "c++17",
+            "cStandard": "c20",
+            "cppStandard": "c++20",
             "intelliSenseMode": "linux-gcc-x64"
         }
     ],
