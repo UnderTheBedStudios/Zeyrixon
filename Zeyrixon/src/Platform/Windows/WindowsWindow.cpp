@@ -145,10 +145,24 @@ namespace Zeyrixon
         glfwDestroyWindow(m_Window);
     }
 
-    void WindowsWindow::OnUpdate()
+    void WindowsWindow::PollEvents()
     {
         glfwPollEvents();
+    }
+
+    void WindowsWindow::SwapBuffers()
+    {
         m_Context->SwapBuffers();
+    }
+
+    void WindowsWindow::MakeContextCurrent()
+    {
+        m_Context->MakeCurrent();
+    }
+
+    void WindowsWindow::ReleaseContext()
+    {
+        m_Context->ReleaseCurrent();
     }
 
     void WindowsWindow::SetVSync(bool enabled)

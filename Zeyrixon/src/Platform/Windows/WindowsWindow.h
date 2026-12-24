@@ -11,7 +11,11 @@ namespace Zeyrixon
         WindowsWindow(const WindowProps& props);
         virtual ~WindowsWindow();
 
-        void OnUpdate() override;
+        void PollEvents() override;
+        void SwapBuffers() override;
+        void MakeContextCurrent() override;
+        void ReleaseContext() override;
+        void OnUpdate() override { PollEvents(); SwapBuffers(); }
 
         inline unsigned int GetWidth() const override { return m_Data.Width; }
         inline unsigned int GetHeight() const override { return m_Data.Height; }

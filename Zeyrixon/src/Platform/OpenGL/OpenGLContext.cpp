@@ -30,4 +30,14 @@ namespace Zeyrixon
     {
         glfwSwapBuffers(m_WindowHandle);
     }
+
+    void OpenGLContext::MakeCurrent()
+    {
+        glfwMakeContextCurrent(m_WindowHandle);
+    }
+
+    void OpenGLContext::ReleaseCurrent()
+    {
+        glfwMakeContextCurrent(nullptr);
+    }
 }

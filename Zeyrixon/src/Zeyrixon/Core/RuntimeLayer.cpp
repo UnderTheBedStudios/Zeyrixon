@@ -11,6 +11,90 @@
 
 namespace Zeyrixon
 {
+    WorldUpdateThreads::WorldUpdateThreads()
+        : m_RuntimeThread(&WorldUpdateThreads::RuntimeLoop, this),
+          m_PhysicsThread(&WorldUpdateThreads::PhysicsLoop, this)
+    {
+    }
+
+    WorldUpdateThreads::~WorldUpdateThreads()
+    {
+        {
+            std::lock_guard<std::mutex> lock(m_Mutex);
+            m_Phase = Phase::Stopping;
+        }
+        m_Changed.notify_all();
+
+        if (m_RuntimeThread.joinable())
+            m_RuntimeThread.join();
+        if (m_PhysicsThread.joinable())
+            m_PhysicsThread.join();
+    }
+
+    void WorldUpdateThreads::Update(World& world, DeltaTime dt)
+    {
+        std::unique_lock<std::mutex> lock(m_Mutex);
+        m_Changed.wait(lock, [this] { return m_Phase == Phase::Idle; });
+
+        m_World = &world;
+        m_DT = dt;
+        m_Phase = Phase::Runtime;
+        m_Changed.notify_all();
+
+        m_Changed.wait(lock, [this] { return m_Phase == Phase::Complete; });
+        m_World = nullptr;
+        m_Phase = Phase::Idle;
+        lock.unlock();
+        m_Changed.notify_all();
+    }
+
+    void WorldUpdateThreads::RuntimeLoop()
+    {
+        std::unique_lock<std::mutex> lock(m_Mutex);
+        for (;;)
+        {
+            m_Changed.wait(lock, [this]
+            {
+                return m_Phase == Phase::Runtime || m_Phase == Phase::PostPhysics || m_Phase == Phase::Stopping;
+            });
+            if (m_Phase == Phase::Stopping)
+                return;
+
+            World* world = m_World;
+            const DeltaTime dt = m_DT;
+            const bool runtimePhase = m_Phase == Phase::Runtime;
+            lock.unlock();
+            if (runtimePhase)
+                world->OnRuntimeUpdate(dt);
+            else
+                world->OnPostPhysicsUpdate(dt);
+            lock.lock();
+
+            m_Phase = runtimePhase ? Phase::Physics : Phase::Complete;
+            m_Changed.notify_all();
+        }
+    }
+
+    void WorldUpdateThreads::PhysicsLoop()
+    {
+        std::unique_lock<std::mutex> lock(m_Mutex);
+        for (;;)
+        {
+            m_Changed.wait(lock, [this] { return m_Phase == Phase::Physics || m_Phase == Phase::Stopping; });
+            if (m_Phase == Phase::Stopping)
+                return;
+
+            World* world = m_World;
+            const DeltaTime dt = m_DT;
+            lock.unlock();
+            world->OnPhysicsUpdate(dt);
+            lock.lock();
+
+            m_Phase = Phase::PostPhysics;
+            m_Changed.notify_all();
+        }
+    }
+
     RuntimeLayer::RuntimeLayer(const std::string& projectManifestPath)
         : Layer("RuntimeLayer"), m_ManifestPath(projectManifestPath)
     {
@@ -50,7 +134,7 @@ namespace Zeyrixon
         if (!m_World)
             return;
 
-        m_World->OnUpdate(dt);
+        m_UpdateThreads.Update(*m_World, dt);
 
         // A script called World::ChangeWorld. Done here, after the update has returned, so no script
         // is on the call stack while the old world (and its scripts) is torn down.

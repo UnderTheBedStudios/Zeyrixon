@@ -12,6 +12,8 @@ namespace Zeyrixon
         OpenGLContext(GLFWwindow* windowHandle);
         void Init();
         void SwapBuffers();
+        void MakeCurrent();
+        void ReleaseCurrent();
 
     private:
         GLFWwindow* m_WindowHandle;

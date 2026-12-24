@@ -80,8 +80,13 @@ namespace Zeyrixon {
 	void ImGuiLayer::Begin()
 	{
 		ImGui_ImplOpenGL3_NewFrame();
-		ImGui_ImplGlfw_NewFrame();
 		ImGui::NewFrame();
+	}
+
+	void ImGuiLayer::PlatformBegin()
+	{
+		// GLFW window queries and input polling belong to the main thread.
+		ImGui_ImplGlfw_NewFrame();
 	}
 
 	void ImGuiLayer::End()
@@ -93,13 +98,22 @@ namespace Zeyrixon {
 		ImGui::Render();
 		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
-		{
-			GLFWwindow* backup_current_context = glfwGetCurrentContext();
+	}
+
+	void ImGuiLayer::UpdatePlatformWindows()
+	{
+		if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
 			ImGui::UpdatePlatformWindows();
-			ImGui::RenderPlatformWindowsDefault();
-			glfwMakeContextCurrent(backup_current_context);
-		}
+	}
+
+	void ImGuiLayer::RenderPlatformWindows()
+	{
+		if (!(ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable))
+			return;
+
+		GLFWwindow* backup_current_context = glfwGetCurrentContext();
+		ImGui::RenderPlatformWindowsDefault();
+		glfwMakeContextCurrent(backup_current_context);
 	}
 
 	void ImGuiLayer::SetDarkThemeColors()

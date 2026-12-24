@@ -29,9 +29,13 @@ namespace Zeyrixon
         virtual void OnAttach() override;
         virtual void OnDetach() override;
         virtual void OnEvent(Event& e) override;
+        LayerThreadRole GetThreadRole() const override { return LayerThreadRole::Editor; }
 
         void Begin();
         void End();
+        void PlatformBegin();
+        void UpdatePlatformWindows();
+        void RenderPlatformWindows();
 
         void BlockEvents(bool block) { m_BlockEvents = block; }
 

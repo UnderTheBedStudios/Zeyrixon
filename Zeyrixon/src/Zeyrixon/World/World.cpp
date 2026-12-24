@@ -242,6 +242,13 @@ namespace Zeyrixon
 
     void World::OnUpdate(DeltaTime dt)
     {
+        OnRuntimeUpdate(dt);
+        OnPhysicsUpdate(dt);
+        OnPostPhysicsUpdate(dt);
+    }
+
+    void World::OnRuntimeUpdate(DeltaTime dt)
+    {
         if (!m_Running)
             return;
 
@@ -249,10 +256,22 @@ namespace Zeyrixon
 
         for (const auto& behaviorTree : m_BehaviorTrees)
             behaviorTree->BTUpdate(dt);
+    }
 
-        // After the scripts, so a transform a script just changed is what the simulation starts from.
+    void World::OnPhysicsUpdate(DeltaTime dt)
+    {
+        if (!m_Running)
+            return;
+
+        // This phase must run after runtime scripts and before post-physics callbacks.
         if (m_Physics)
             m_Physics->Step(m_Registry, dt.GetSeconds());
+    }
+
+    void World::OnPostPhysicsUpdate(DeltaTime dt)
+    {
+        if (!m_Running)
+            return;
 
         // Deliver contacts after Bullet has completed the step, so callbacks observe current transforms.
         ScriptEngine::OnCollisionEvents(*this);

@@ -44,6 +44,13 @@ namespace Zeyrixon
 
          void OnUpdate(DeltaTime dt);
 
+         /* Update phases are split so a scheduler can hand the world between runtime and physics
+            workers without allowing both to touch the registry at once. Keep OnUpdate as the
+            synchronous convenience path for callers that do not use the threaded scheduler. */
+         void OnRuntimeUpdate(DeltaTime dt);
+         void OnPhysicsUpdate(DeltaTime dt);
+         void OnPostPhysicsUpdate(DeltaTime dt);
+
          static std::shared_ptr<World> New(const std::string& name = "Untitled");
          static std::shared_ptr<World> Load(const std::string& worldPath);
 

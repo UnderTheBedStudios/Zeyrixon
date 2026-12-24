@@ -7,10 +7,15 @@
 #include <Zeyrixon/Core/Window.h>
 
 #include <Zeyrixon/Core/DeltaTime.h>
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
 
 namespace Zeyrixon
 {
     class ImGuiLayer;
+    class ApplicationTaskThread;
 
     struct ApplicationCommandLineArgs
     {
@@ -56,10 +61,18 @@ namespace Zeyrixon
         bool m_Running = true;
         LayerStack m_LayerStack;
         ImGuiLayer* m_ImGuiLayer;
+        std::unique_ptr<ApplicationTaskThread> m_RenderThread;
+        std::unique_ptr<ApplicationTaskThread> m_EditorThread;
         ApplicationCommandLineArgs m_CommandLineArgs;
 
         DeltaTime m_DT;
         float m_LastTime = 0.f;
+        bool m_HasPendingResize = false;
+        uint32_t m_PendingResizeWidth = 0;
+        uint32_t m_PendingResizeHeight = 0;
+        std::mutex m_WindowTitleMutex;
+        std::string m_PendingWindowTitle;
+        bool m_HasPendingWindowTitle = false;
 
         static Application* s_Instance;
     };

@@ -1645,11 +1645,11 @@ namespace Editor
         bool mainTabOpen = false;
         if (ImGui::BeginTabBar("EditorTabs", ImGuiTabBarFlags_AutoSelectNewTabs | ImGuiTabBarFlags_FittingPolicyScroll))
         {
-            if (ImGui::BeginTabItem("Main"))
+            if (ImGui::NostalgiaBeginTabItem("Main"))
             {
                 mainTabOpen = true;
                 ImGui::DockSpace(dockspaceId, ImVec2(0.0f, 0.0f));
-                ImGui::EndTabItem();
+                ImGui::NostalgiaEndTabItem();
             }
 
             // One tab per open behavior tree, in the order they were opened, right after Main.
@@ -1664,10 +1664,10 @@ namespace Editor
                     tab->RequestFocus = false;
                 }
 
-                if (ImGui::BeginTabItem(tab->Label.c_str(), &tab->Open, flags))
+                if (ImGui::NostalgiaBeginTabItem(tab->Label.c_str(), &tab->Open, flags))
                 {
                     tab->Draw();
-                    ImGui::EndTabItem();
+                    ImGui::NostalgiaEndTabItem();
                 }
             }
 
@@ -1682,10 +1682,10 @@ namespace Editor
                     tab->RequestFocus = false;
                 }
 
-                if (ImGui::BeginTabItem(tab->Label.c_str(), &tab->Open, flags))
+                if (ImGui::NostalgiaBeginTabItem(tab->Label.c_str(), &tab->Open, flags))
                 {
                     tab->Draw();
-                    ImGui::EndTabItem();
+                    ImGui::NostalgiaEndTabItem();
                 }
             }
 
@@ -1834,7 +1834,7 @@ namespace Editor
 
         if (m_IsPlaying && m_ActiveWorld)
         {
-            m_ActiveWorld->OnUpdate(dt);
+            m_UpdateThreads.Update(*m_ActiveWorld, dt);
 
             // A script called World::ChangeWorld; swap now that the update (and its scripts) has returned.
             std::string nextWorldPath;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Zeyrixon/Core/Layer.h>
+#include <Zeyrixon/Core/WorldUpdateThreads.h>
 #include <Zeyrixon/Events/Event.h>
 #include <ZeyrixonEditor/Core/EditorCamera.h>
 #include <Zeyrixon/Core/Log.h>
@@ -41,6 +42,7 @@ namespace Editor
         void OnImGuiRender() override;
         void OnEvent(Zeyrixon::Event& event) override;
         void OnUpdate(Zeyrixon::DeltaTime dt) override;
+        Zeyrixon::LayerThreadRole GetThreadRole() const override { return Zeyrixon::LayerThreadRole::Editor; }
 
         /* Things that won't be used but the compiler will yell at me if I don't include them */
         void OnAttach() override;
@@ -118,6 +120,7 @@ namespace Editor
         std::string m_StartupProjectPath;
 
         std::shared_ptr<Zeyrixon::World> m_ActiveWorld;
+        Zeyrixon::WorldUpdateThreads m_UpdateThreads;
         /* Set while a script has switched worlds during Play: the world that was open in the editor, put
            back on Stop so playing never replaces what you were editing. */
         std::shared_ptr<Zeyrixon::World> m_WorldBeforePlaySwitch;

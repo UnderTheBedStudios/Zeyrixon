@@ -6,6 +6,12 @@
 
 namespace Zeyrixon
 {
+    enum class LayerThreadRole
+    {
+        Render,
+        Editor
+    };
+
     class Z_API Layer
     {
     public:
@@ -17,6 +23,7 @@ namespace Zeyrixon
         virtual void OnUpdate(DeltaTime dt) {}
         virtual void OnImGuiRender() {}
         virtual void OnEvent(Event& event) {}
+        virtual LayerThreadRole GetThreadRole() const { return LayerThreadRole::Render; }
 
         inline const std::string& GetName() const { return m_DebugName; }
     protected:
