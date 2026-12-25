@@ -180,6 +180,7 @@ namespace Zeyrixon
             node.append_attribute("InnerCone") = l.InnerConeAngle;
             node.append_attribute("OuterCone") = l.OuterConeAngle;
             node.append_attribute("CastShadows") = l.CastShadows;
+            node.append_attribute("ShadowSettingsVersion") = 4;
             node.append_attribute("ShadowDistance") = l.ShadowDistance;
             node.append_attribute("ShadowBias") = l.ShadowBias;
             node.append_attribute("ShadowNormalBias") = l.ShadowNormalBias;
@@ -194,10 +195,18 @@ namespace Zeyrixon
             l.Range = node.attribute("Range").as_float(l.Range);
             l.InnerConeAngle = node.attribute("InnerCone").as_float(l.InnerConeAngle);
             l.OuterConeAngle = node.attribute("OuterCone").as_float(l.OuterConeAngle);
-            l.CastShadows = node.attribute("CastShadows").as_bool(l.CastShadows);
+            const int shadowSettingsVersion = node.attribute("ShadowSettingsVersion").as_int(0);
+            if (shadowSettingsVersion >= 2)
+                l.CastShadows = node.attribute("CastShadows").as_bool(l.CastShadows);
+            else
+                l.CastShadows = node.attribute("CastShadows").as_bool(true);
             l.ShadowDistance = node.attribute("ShadowDistance").as_float(l.ShadowDistance);
-            l.ShadowBias = node.attribute("ShadowBias").as_float(l.ShadowBias);
-            l.ShadowNormalBias = node.attribute("ShadowNormalBias").as_float(l.ShadowNormalBias);
+            l.ShadowBias = shadowSettingsVersion >= 4
+                ? node.attribute("ShadowBias").as_float(l.ShadowBias)
+                : 0.01f;
+            l.ShadowNormalBias = shadowSettingsVersion >= 3
+                ? node.attribute("ShadowNormalBias").as_float(l.ShadowNormalBias)
+                : 0.2f;
         };
 
         auto& mesh = Register<MeshComponent>("Mesh");

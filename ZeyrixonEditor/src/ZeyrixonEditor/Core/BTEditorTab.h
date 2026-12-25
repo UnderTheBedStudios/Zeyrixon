@@ -507,7 +507,7 @@ namespace Editor
                     {
                         ImGui::Separator();
                         ImGui::TextDisabled("AngelScript task");
-                        if (ImGui::InputText("Script File", m_TaskScriptPath, sizeof(m_TaskScriptPath)))
+                        if (ImGui::NostalgiaInputText("Script File", m_TaskScriptPath, sizeof(m_TaskScriptPath)))
                         {
                             Graph.Nodes[m_MenuNode].ScriptPath = m_TaskScriptPath;
                             Graph.Dirty = true;
@@ -526,7 +526,7 @@ namespace Editor
                                 Graph.Dirty = true;
                             }
                         }
-                        if (ImGui::InputText("Class", m_TaskClassName, sizeof(m_TaskClassName)))
+                        if (ImGui::NostalgiaInputText("Class", m_TaskClassName, sizeof(m_TaskClassName)))
                         {
                             Graph.Nodes[m_MenuNode].ScriptClass = m_TaskClassName;
                             Graph.Nodes[m_MenuNode].Name = m_TaskClassName[0] ? m_TaskClassName : "Task";

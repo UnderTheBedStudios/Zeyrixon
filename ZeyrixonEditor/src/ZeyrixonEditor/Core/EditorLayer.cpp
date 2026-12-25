@@ -190,7 +190,7 @@ namespace
 
         char buffer[512]{};
         std::strncpy(buffer, path.c_str(), sizeof(buffer) - 1);
-        if (ImGui::InputText(label, buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
+        if (ImGui::NostalgiaInputText(label, buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
             path = buffer;
 
         if (ImGui::NostalgiaButton("Browse..."))
@@ -216,7 +216,7 @@ namespace
 
             char buffer[256]{};
             std::strncpy(buffer, tag.c_str(), sizeof(buffer) - 1);
-            if (ImGui::InputText("Name", buffer, sizeof(buffer)))
+            if (ImGui::NostalgiaInputText("Name", buffer, sizeof(buffer)))
                 tag = buffer;
         });
 
@@ -278,20 +278,16 @@ namespace
             if (light.Type != Zeyrixon::LightType::Point)
                 ImGui::TextDisabled("Shines along the entity's -Z axis (rotate it to aim).");
 
-            if (light.Type == Zeyrixon::LightType::Directional)
+            ImGui::SeparatorText("Shadows");
+            ImGui::NostalgiaCheckbox("Cast Shadows", &light.CastShadows);
+            if (light.CastShadows)
             {
-                ImGui::SeparatorText("Shadows");
-                ImGui::NostalgiaCheckbox("Cast Shadows", &light.CastShadows);
-                if (light.CastShadows)
-                {
+                if (light.Type == Zeyrixon::LightType::Directional)
                     ImGui::DragFloat("Shadow Distance", &light.ShadowDistance, 0.5f, 1.0f, 1000.0f);
-                    ImGui::DragFloat("Depth Bias", &light.ShadowBias, 0.005f, 0.0f, 2.0f, "%.3f");
-                    ImGui::DragFloat("Normal Bias", &light.ShadowNormalBias, 0.05f, 0.0f, 10.0f, "%.2f");
-                    ImGui::TextDisabled("Only the first shadow-casting directional light is used.");
-                }
+                ImGui::DragFloat("Depth Bias", &light.ShadowBias, 0.005f, 0.0f, 2.0f, "%.3f");
+                ImGui::DragFloat("Normal Bias", &light.ShadowNormalBias, 0.05f, 0.0f, 10.0f, "%.2f");
+                ImGui::TextDisabled("Point lights render six shadow views; other lights render one.");
             }
-            else
-                ImGui::TextDisabled("Shadows: directional lights only for now.");
         });
 
         SetInspector("Collider", [](Zeyrixon::Entity entity)
@@ -322,7 +318,7 @@ namespace
                 {
                     char name[64];
                     std::snprintf(name, sizeof(name), "%s", slot.Name.c_str());
-                    if (ImGui::InputText("Name", name, sizeof(name)))
+                    if (ImGui::NostalgiaInputText("Name", name, sizeof(name)))
                         slot.Name = name;
 
                     const char* shapeNames[] = { "Box", "Sphere", "Capsule" };
@@ -466,7 +462,7 @@ namespace
 
             char buffer[512]{};
             std::strncpy(buffer, mesh.MeshPath.c_str(), sizeof(buffer) - 1);
-            if (ImGui::InputText("Path", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
+            if (ImGui::NostalgiaInputText("Path", buffer, sizeof(buffer), ImGuiInputTextFlags_EnterReturnsTrue))
                 mesh.MeshPath = buffer;
 
             if (ImGui::NostalgiaButton("Cube"))
@@ -606,7 +602,7 @@ namespace
 
             char pathBuffer[512]{};
             std::strncpy(pathBuffer, script.ScriptPath.c_str(), sizeof(pathBuffer) - 1);
-            if (ImGui::InputText("Path", pathBuffer, sizeof(pathBuffer)))
+            if (ImGui::NostalgiaInputText("Path", pathBuffer, sizeof(pathBuffer)))
                 script.ScriptPath = pathBuffer;
 
             if (ImGui::NostalgiaButton("Browse..."))
@@ -631,7 +627,7 @@ namespace
 
             char classBuffer[128]{};
             std::strncpy(classBuffer, script.ClassName.c_str(), sizeof(classBuffer) - 1);
-            if (ImGui::InputText("Class", classBuffer, sizeof(classBuffer)))
+            if (ImGui::NostalgiaInputText("Class", classBuffer, sizeof(classBuffer)))
                 script.ClassName = classBuffer;
 
             ImGui::TextDisabled("Class empty = same name as the file.");
@@ -674,7 +670,7 @@ namespace
                         else if (field.Type == "string")
                         {
                             char value[512]{}; std::strncpy(value, current.c_str(), sizeof(value) - 1);
-                            changed = ImGui::InputText(field.Label.c_str(), value, sizeof(value));
+                            changed = ImGui::NostalgiaInputText(field.Label.c_str(), value, sizeof(value));
                             if (changed) script.ExposedFields[field.Name] = value;
                         }
                         else if (field.Type == "Vec3")
@@ -699,7 +695,7 @@ namespace
             auto& audio = entity.GetComponent<Zeyrixon::AudioSourceComponent>();
             char pathBuffer[512]{};
             std::strncpy(pathBuffer, audio.AudioPath.c_str(), sizeof(pathBuffer) - 1);
-            if (ImGui::InputText("Audio File", pathBuffer, sizeof(pathBuffer)))
+            if (ImGui::NostalgiaInputText("Audio File", pathBuffer, sizeof(pathBuffer)))
                 audio.AudioPath = pathBuffer;
             if (ImGui::NostalgiaButton("Browse Audio..."))
             {
@@ -852,7 +848,7 @@ namespace
 
             char pathBuffer[512]{};
             std::strncpy(pathBuffer, aiController.BehaviorTreePath.c_str(), sizeof(pathBuffer) - 1);
-            if (ImGui::InputText("Behavior Tree File", pathBuffer, sizeof(pathBuffer)))
+            if (ImGui::NostalgiaInputText("Behavior Tree File", pathBuffer, sizeof(pathBuffer)))
                 aiController.BehaviorTreePath = pathBuffer;
 
             if (ImGui::NostalgiaButton("Browse Behavior Trees..."))
@@ -1493,10 +1489,10 @@ namespace Editor
         {
             auto* imgui = Zeyrixon::Application::Get().GetImGuiLayer();
             ImGui::SetNextWindowSize(ImVec2(520, 620), ImGuiCond_FirstUseEver);
-            ImGui::Begin("Personalization", &m_ShowPersonalizationDialog);
+            ImGui::NostalgiaBeginPanel("Personalization", &m_ShowPersonalizationDialog);
             if (ImGui::BeginTabBar("PersonalizationTabs"))
             {
-                if (ImGui::BeginTabItem("Themes"))
+                if (ImGui::NostalgiaBeginTabItem("Themes"))
                 {
                     ImGui::TextUnformatted("Choose a starting point");
                     if (ImGui::NostalgiaButton("Zeyrixon Dark")) imgui->SetDarkThemeColors(); ImGui::SameLine();
@@ -1536,7 +1532,7 @@ namespace Editor
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(70);
                     ImGui::SliderFloat("##WindowPaddingY", &style.WindowPadding.y, 0.0f, 24.0f, "%.0f px");
-                    ImGui::InputText("Theme name", m_CustomThemeName, sizeof(m_CustomThemeName));
+                    ImGui::NostalgiaInputText("Theme name", m_CustomThemeName, sizeof(m_CustomThemeName));
                     const std::string themeName(m_CustomThemeName);
                     if (ImGui::NostalgiaButton("Save custom theme") && IsSafeThemeName(themeName))
                     {
@@ -1589,7 +1585,7 @@ namespace Editor
                         std::error_code ec;
                         fs::remove(GetThemeDirectory() / (themeName + ".ini"), ec);
                     }
-                    ImGui::EndTabItem();
+                    ImGui::NostalgiaEndTabItem();
                 }
                 ImGui::EndTabBar();
             }
@@ -2061,7 +2057,7 @@ namespace Editor
     void EditorLayer::DrawViewportPanel()
     {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-        ImGui::Begin("Viewport");
+        ImGui::NostalgiaBeginPanel("Viewport");
 
         ImVec2 viewportMin = ImGui::GetCursorScreenPos();
         m_ViewportMin = viewportMin;
@@ -2226,7 +2222,7 @@ namespace Editor
 
     void EditorLayer::DrawWorldOutlinerPanel()
     {
-        ImGui::Begin("World");
+        ImGui::NostalgiaBeginPanel("World");
 
         if (!m_ActiveWorld)
         {
@@ -2366,6 +2362,7 @@ namespace Editor
                     Zeyrixon::Entity entity = m_ActiveWorld->CreateEntity("Directional Light");
                     auto& light = entity.AddComponent<Zeyrixon::LightComponent>();
                     light.Type = Zeyrixon::LightType::Directional;
+                    light.CastShadows = true;
                     light.Intensity = 3.0f;
                     // Pitched down 50 degrees and turned 30, so it shines down and forward.
                     entity.GetComponent<Zeyrixon::TransformComponent>().Rotation = glm::radians(glm::vec3(-50.0f, 30.0f, 0.0f));
@@ -2443,7 +2440,7 @@ namespace Editor
 
     void EditorLayer::DrawPropertiesPanel()
     {
-        ImGui::Begin("Properties");
+        ImGui::NostalgiaBeginPanel("Properties");
 
         if (!m_SelectedEntity)
         {
@@ -2618,7 +2615,7 @@ namespace Editor
 
     void EditorLayer::DrawLoggerPanel()
     {
-        ImGui::Begin("Logger");
+        ImGui::NostalgiaBeginPanel("Logger");
 
         auto buffer = Zeyrixon::Log::GetBuffer();
         if (!buffer)
@@ -2702,7 +2699,7 @@ namespace Editor
 
     void EditorLayer::DrawContentBrowserPanel()
     {
-        ImGui::Begin("Content Browser");
+        ImGui::NostalgiaBeginPanel("Content Browser");
 
         if (m_ActiveProject)
         {
@@ -2729,7 +2726,7 @@ namespace Editor
 
     void EditorLayer::DrawAssetsPanel()
     {
-        ImGui::Begin("Assets");
+        ImGui::NostalgiaBeginPanel("Assets");
 
         if (!m_ActiveProject)
         {
@@ -2882,7 +2879,7 @@ namespace Editor
             if (ImGui::IsWindowAppearing())
                 ImGui::SetKeyboardFocusHere();
 
-            bool confirm = ImGui::InputText("##rename", m_RenameBuffer, sizeof(m_RenameBuffer),
+            bool confirm = ImGui::NostalgiaInputText("##rename", m_RenameBuffer, sizeof(m_RenameBuffer),
                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_AutoSelectAll);
 
             if (!m_RenameError.empty())

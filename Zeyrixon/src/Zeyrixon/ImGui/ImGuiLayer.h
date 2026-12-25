@@ -48,6 +48,7 @@ namespace Zeyrixon
         void SetClassicImGuiThemeColors();
         void SetImGuiDarkThemeColors();
         void SetImGuiLightThemeColors();
+        void ApplyNostalgiaStyle();
 
         bool IsNostalgiaEnabled() const { return m_Nostalgia; }
         void SetNostalgiaMode(bool enabled);

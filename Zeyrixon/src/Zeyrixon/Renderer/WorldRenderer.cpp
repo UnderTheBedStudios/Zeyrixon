@@ -13,6 +13,7 @@
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -72,11 +73,11 @@ namespace Zeyrixon
             uniform vec3 u_CameraPosition;
             uniform float u_AmbientIntensity;   // 0 = no ambient light at all
 
-            // Shadows: one depth map, rendered from the shadow-casting directional light.
-            uniform sampler2DShadow u_ShadowMap;
-            uniform mat4 u_ShadowMatrix;        // world space -> shadow-map UV + depth (all 0..1)
-            uniform vec4 u_ShadowParams;        // x = world size of one texel, y = depth range, z = depth bias (world), w = normal offset (texels)
-            uniform int u_ShadowLightIndex;     // which entry of u_Lights casts the shadow, -1 = none
+            // Six array layers per shadow-casting point light; directional and spot lights use the first.
+            uniform sampler2DArrayShadow u_ShadowMaps;
+            uniform int u_LightShadowIndices[64]; // -1 when this light has no shadow map
+            struct ShadowData { mat4 Matrices[6]; vec4 Params; vec4 PositionType; };
+            layout(std430, binding = 1) readonly buffer ShadowBlock { ShadowData u_Shadows[64]; };
 
             // Keep MAX_LIGHTS and the layout in step with WorldRenderer's GPULight / LightBlock.
             // Every member is a vec4 so std140 padding never gets in the way.
@@ -169,31 +170,46 @@ namespace Zeyrixon
                 return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
             }
 
-            // 1 = fully lit, 0 = fully in shadow, for the shadow-casting directional light.
-            float ShadowFactor(vec3 N, vec3 L)
+            // 1 = fully lit, 0 = fully in shadow, for the shadow-casting light.
+            float ShadowFactor(int shadowIndex, Light light, vec3 N, vec3 L)
             {
+                vec4 shadowParams = u_Shadows[shadowIndex].Params;
                 float NdotL = clamp(dot(N, L), 0.0, 1.0);
+                vec3 position = v_WorldPos + N * (shadowParams.x * shadowParams.w * (1.0 - NdotL));
+                int face = 0;
+                if (int(light.DirectionType.w + 0.5) == 1)
+                {
+                    vec3 d = position - light.PositionRange.xyz;
+                    vec3 a = abs(d);
+                    face = a.x >= a.y && a.x >= a.z ? (d.x >= 0.0 ? 0 : 1)
+                         : a.y >= a.z ? (d.y >= 0.0 ? 2 : 3) : (d.z >= 0.0 ? 4 : 5);
+                }
+                mat4 shadowMatrix = u_Shadows[shadowIndex].Matrices[face];
 
-                // Normal offset: slide the lookup point off the surface, more the more edge-on the
-                // surface is to the light. This is what stops a surface shadowing itself.
-                vec3 position = v_WorldPos + N * (u_ShadowParams.x * u_ShadowParams.w * (1.0 - NdotL));
-
-                vec4 shadowCoord = u_ShadowMatrix * vec4(position, 1.0);
+                vec4 shadowCoord = shadowMatrix * vec4(position, 1.0);
                 vec3 p = shadowCoord.xyz / shadowCoord.w;
 
                 // Outside the shadow map there is no information, so treat it as lit.
-                if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0)
+                if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z < 0.0 || p.z > 1.0)
                     return 1.0;
 
-                float reference = p.z - u_ShadowParams.z / u_ShadowParams.y;   // the bias, converted to depth units
+                float depthBias = shadowParams.z / shadowParams.y;
+                if (u_Shadows[shadowIndex].PositionType.w > 0.5)
+                {
+                    const float nearPlane = 0.05;
+                    float viewDistance = max(shadowCoord.w, nearPlane);
+                    depthBias = (nearPlane * shadowParams.y / (shadowParams.y - nearPlane))
+                              * shadowParams.z / (viewDistance * (viewDistance + shadowParams.z));
+                }
+                float reference = p.z - depthBias;
 
                 // 3x3 percentage-closer filtering. Each texture() call on a sampler2DShadow compares
                 // the reference to the stored depth in hardware (and bilinearly blends 2x2 of them).
-                vec2 texel = 1.0 / vec2(textureSize(u_ShadowMap, 0));
+                vec2 texel = 1.0 / vec2(textureSize(u_ShadowMaps, 0).xy);
                 float lit = 0.0;
                 for (int x = -1; x <= 1; ++x)
                     for (int y = -1; y <= 1; ++y)
-                        lit += texture(u_ShadowMap, vec3(p.xy + vec2(x, y) * texel, reference));
+                        lit += texture(u_ShadowMaps, vec4(p.xy + vec2(x, y) * texel, float(shadowIndex * 6 + face), reference));
                 return lit / 9.0;
             }
 
@@ -283,8 +299,9 @@ namespace Zeyrixon
                 for (int i = 0; i < lightCount; ++i)
                 {
                     float shadow = 1.0;
-                    if (i == u_ShadowLightIndex)
-                        shadow = ShadowFactor(N, normalize(-u_Lights[i].DirectionType.xyz));
+                    int shadowIndex = u_LightShadowIndices[i];
+                    if (shadowIndex >= 0)
+                        shadow = ShadowFactor(shadowIndex, u_Lights[i], N, normalize(-u_Lights[i].DirectionType.xyz));
                     Lo += EvaluateLight(u_Lights[i], shadow, N, V, albedo, metallic, roughness, F0);
                 }
 
@@ -331,13 +348,19 @@ namespace Zeyrixon
             return *buffer;
         }
 
-        // What UploadLights found out about the light that should cast the shadow (if any).
+        constexpr int k_MaxShadowLights = k_MaxLights;
+        constexpr int k_ShadowViewsPerLight = 6;
+
+        // What UploadLights found out about each shadow-casting light (if any).
         struct ShadowCaster
         {
-            bool Valid = false;
             int LightIndex = -1;          // position in the uploaded light array
+            LightType Type = LightType::Directional;
+            glm::vec3 Position{0.f};
             glm::vec3 Direction{ 0.f, -1.f, 0.f };
             float Distance = 50.0f;
+            float Range = 15.0f;
+            float OuterConeAngle = 30.0f;
             float Bias = 0.05f;
             float NormalBias = 1.5f;
         };
@@ -362,7 +385,7 @@ namespace Zeyrixon
         /* Collects every Light component of the world into the uniform buffer (binding 0).
            Forward rendering: all lights go to the GPU once per frame and every pixel loops over them.
            If the world has more than k_MaxLights, directional lights win, then the nearest ones. */
-        ShadowCaster UploadLights(World& world, const glm::vec3& cameraPosition)
+        std::vector<ShadowCaster> UploadLights(World& world, const glm::vec3& cameraPosition)
         {
             struct Candidate
             {
@@ -425,23 +448,26 @@ namespace Zeyrixon
             // Only the used part is sent: the header plus `count` lights.
             GetLightBuffer().SetData(&block, static_cast<uint32_t>(sizeof(glm::ivec4) + candidates.size() * sizeof(GPULight)));
 
-            // The first directional light with CastShadows on is the one that casts the shadow.
-            ShadowCaster caster;
+            std::vector<ShadowCaster> casters;
             for (size_t i = 0; i < candidates.size(); ++i)
             {
                 const Candidate& c = candidates[i];
-                if (c.Source && c.Directional && c.Source->CastShadows)
+                if (c.Source && c.Source->CastShadows && casters.size() < k_MaxShadowLights)
                 {
-                    caster.Valid = true;
+                    ShadowCaster caster;
                     caster.LightIndex = static_cast<int>(i);
+                    caster.Type = c.Source->Type;
+                    caster.Position = glm::vec3(c.Light.PositionRange);
                     caster.Direction = c.Direction;
                     caster.Distance = std::max(c.Source->ShadowDistance, 1.0f);
+                    caster.Range = std::max(c.Source->Range, 0.1f);
+                    caster.OuterConeAngle = glm::clamp(c.Source->OuterConeAngle, 1.0f, 89.0f);
                     caster.Bias = std::max(c.Source->ShadowBias, 0.0f);
                     caster.NormalBias = std::max(c.Source->ShadowNormalBias, 0.0f);
-                    break;
+                    casters.push_back(caster);
                 }
             }
-            return caster;
+            return casters;
         }
 
         // Created on first use (the GL context exists by then) and deliberately never freed,
@@ -707,7 +733,7 @@ namespace Zeyrixon
     {
         // ---- Shadow map ---------------------------------------------------------------------
 
-        constexpr int k_ShadowMapSize = 2048;   // texels per side. 4096 is sharper but 4x the memory and fill cost
+        constexpr int k_ShadowMapSize = 1024;
         constexpr int k_ShadowTextureSlot = 5;  // texture units 0-4 are the material maps
 
         // Depth only: the same position and skinning as the PBR vertex shader, no colour output at all.
@@ -752,38 +778,58 @@ namespace Zeyrixon
         {
             GLuint Framebuffer = 0;
             GLuint DepthTexture = 0;
+            int LayerCapacity = 0;
         };
 
-        // Created on first use (needs the GL context) and never freed, like the other GL statics.
-        ShadowResources& GetShadowResources()
+        struct ShadowGpuData
         {
-            static ShadowResources* resources = []
+            glm::mat4 Matrices[k_ShadowViewsPerLight];
+            glm::vec4 Params;
+            glm::vec4 PositionType;
+        };
+
+        GLuint GetShadowBuffer()
+        {
+            static GLuint buffer = []
             {
-                auto* r = new ShadowResources();
-
-                glCreateTextures(GL_TEXTURE_2D, 1, &r->DepthTexture);
-                glTextureStorage2D(r->DepthTexture, 1, GL_DEPTH_COMPONENT32F, k_ShadowMapSize, k_ShadowMapSize);
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
-                const float border[4] = { 1.0f, 1.0f, 1.0f, 1.0f };   // outside the map = "nothing in the way" = lit
-                glTextureParameterfv(r->DepthTexture, GL_TEXTURE_BORDER_COLOR, border);
-
-                // Makes the sampler2DShadow in the PBR shader compare for us instead of returning raw depth.
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
-                glTextureParameteri(r->DepthTexture, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
-
-                glCreateFramebuffers(1, &r->Framebuffer);
-                glNamedFramebufferTexture(r->Framebuffer, GL_DEPTH_ATTACHMENT, r->DepthTexture, 0);
-                glNamedFramebufferDrawBuffer(r->Framebuffer, GL_NONE);   // no colour attachment
-                glNamedFramebufferReadBuffer(r->Framebuffer, GL_NONE);
-
-                if (glCheckNamedFramebufferStatus(r->Framebuffer, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-                    Z_CORE_ERROR("Shadow map framebuffer is incomplete");
-
-                return r;
+                GLuint id = 0;
+                glCreateBuffers(1, &id);
+                glNamedBufferData(id, sizeof(ShadowGpuData) * k_MaxShadowLights, nullptr, GL_DYNAMIC_DRAW);
+                return id;
             }();
+            return buffer;
+        }
+
+        // Created on first use (needs the GL context) and never freed, like the other GL statics.
+        ShadowResources& GetShadowResources(int requiredLayers = 1)
+        {
+            static ShadowResources* resources = new ShadowResources();
+            requiredLayers = std::max(requiredLayers, 1);
+            if (resources->Framebuffer == 0)
+            {
+                glCreateFramebuffers(1, &resources->Framebuffer);
+                glNamedFramebufferDrawBuffer(resources->Framebuffer, GL_NONE);
+                glNamedFramebufferReadBuffer(resources->Framebuffer, GL_NONE);
+            }
+            if (resources->DepthTexture == 0 || resources->LayerCapacity < requiredLayers)
+            {
+                if (resources->DepthTexture != 0)
+                    glDeleteTextures(1, &resources->DepthTexture);
+                glCreateTextures(GL_TEXTURE_2D_ARRAY, 1, &resources->DepthTexture);
+                glTextureStorage3D(resources->DepthTexture, 1, GL_DEPTH_COMPONENT32F,
+                                   k_ShadowMapSize, k_ShadowMapSize, requiredLayers);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+                glTextureParameteri(resources->DepthTexture, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+                resources->LayerCapacity = requiredLayers;
+                glNamedFramebufferTextureLayer(resources->Framebuffer, GL_DEPTH_ATTACHMENT,
+                                               resources->DepthTexture, 0, 0);
+                if (glCheckNamedFramebufferStatus(resources->Framebuffer, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                    Z_CORE_ERROR("Shadow map framebuffer is incomplete");
+            }
             return *resources;
         }
 
@@ -880,30 +926,45 @@ namespace Zeyrixon
         /* Renders the scene's depth as seen by the shadow-casting light into the shadow map.
            Returns the matrix that takes a world position to shadow-map UV + depth (all 0..1).
            Restores the framebuffer, viewport and GL state it changed, so the caller carries on as before. */
-        glm::mat4 RenderShadowMap(World& world, const ShadowCaster& caster, const glm::vec3& cameraPosition)
+        std::array<glm::mat4, 6> RenderShadowMap(World& world, const ShadowCaster& caster, int shadowIndex, const glm::vec3& cameraPosition)
         {
             ShadowResources& resources = GetShadowResources();
-
-            // ---- Where the light's "camera" goes ----
-            // An orthographic box (a sun's rays are parallel) around the camera, R units to each side.
-            const float R = caster.Distance;
-            const glm::vec3 direction = glm::normalize(caster.Direction);
-            const glm::vec3 up = std::abs(direction.y) > 0.99f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
-
-            // View = rotate the world so the light looks down -Z, then slide so the box is centred.
-            const glm::mat4 lightRotation = glm::lookAt(glm::vec3(0.f), direction, up);
-
-            /* Snap the box's centre to whole texels. Without this the shadow map shifts by fractions of a
-               texel as the camera moves, and every shadow edge shimmers. */
-            glm::vec3 center = glm::vec3(lightRotation * glm::vec4(cameraPosition, 1.0f));
-            const float texelSize = (2.0f * R) / static_cast<float>(k_ShadowMapSize);
-            center.x = std::floor(center.x / texelSize) * texelSize;
-            center.y = std::floor(center.y / texelSize) * texelSize;
-
-            // The "eye" sits R behind the centre; the box reaches R behind the eye's far side too.
-            const glm::mat4 lightView = glm::translate(glm::mat4(1.0f), -glm::vec3(center.x, center.y, center.z + R)) * lightRotation;
-            const glm::mat4 lightProjection = glm::ortho(-R, R, -R, R, 0.0f, 2.0f * R);
-            const glm::mat4 lightViewProjection = lightProjection * lightView;
+            std::array<glm::mat4, 6> matrices;
+            std::array<glm::mat4, 6> lightViewProjections;
+            const glm::vec3 pointDirections[6] = { {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1} };
+            const glm::vec3 pointUps[6] = { {0,-1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}, {0,-1,0}, {0,-1,0} };
+            for (int face = 0; face < k_ShadowViewsPerLight; ++face)
+            {
+                glm::mat4 lightView, lightProjection;
+                if (caster.Type == LightType::Point)
+                {
+                    lightView = glm::lookAt(caster.Position, caster.Position + pointDirections[face], pointUps[face]);
+                    lightProjection = glm::perspective(glm::radians(90.0f), 1.0f, 0.05f, caster.Range);
+                }
+                else if (caster.Type == LightType::Spot)
+                {
+                    const glm::vec3 up = std::abs(caster.Direction.y) > 0.99f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
+                    lightView = glm::lookAt(caster.Position, caster.Position + caster.Direction, up);
+                    lightProjection = glm::perspective(glm::radians(caster.OuterConeAngle * 2.0f), 1.0f, 0.05f, caster.Range);
+                }
+                else
+                {
+                    const float radius = caster.Distance;
+                    const glm::vec3 direction = glm::normalize(caster.Direction);
+                    const glm::vec3 up = std::abs(direction.y) > 0.99f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
+                    const glm::mat4 rotation = glm::lookAt(glm::vec3(0.f), direction, up);
+                    glm::vec3 center = glm::vec3(rotation * glm::vec4(cameraPosition, 1.0f));
+                    const float texelSize = (2.0f * radius) / static_cast<float>(k_ShadowMapSize);
+                    center.x = std::floor(center.x / texelSize) * texelSize;
+                    center.y = std::floor(center.y / texelSize) * texelSize;
+                    lightView = glm::translate(glm::mat4(1.0f), -glm::vec3(center.x, center.y, center.z + radius)) * rotation;
+                    lightProjection = glm::ortho(-radius, radius, -radius, radius, 0.0f, 2.0f * radius);
+                }
+                lightViewProjections[face] = lightProjection * lightView;
+                const glm::mat4 toTexture = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f))
+                                          * glm::scale(glm::mat4(1.0f), glm::vec3(0.5f));
+                matrices[face] = toTexture * lightViewProjections[face];
+            }
 
             // ---- Remember what to restore ----
             GLint previousFramebuffer = 0;
@@ -911,33 +972,44 @@ namespace Zeyrixon
             glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousFramebuffer);
             glGetIntegerv(GL_VIEWPORT, previousViewport);
             const GLboolean cullWasEnabled = glIsEnabled(GL_CULL_FACE);
+            const GLboolean depthClampWasEnabled = glIsEnabled(GL_DEPTH_CLAMP);
 
             glBindFramebuffer(GL_FRAMEBUFFER, resources.Framebuffer);
             glViewport(0, 0, k_ShadowMapSize, k_ShadowMapSize);
             glDepthMask(GL_TRUE);
-            glClear(GL_DEPTH_BUFFER_BIT);
-
             glDisable(GL_CULL_FACE);              // thin walls and foliage have no "back" worth skipping
-            glEnable(GL_DEPTH_CLAMP);             // things between the light and the box still cast, instead of being clipped away
+            if (caster.Type == LightType::Directional)
+                glEnable(GL_DEPTH_CLAMP);         // directional projection needs casters beyond its depth box
+            else
+                glDisable(GL_DEPTH_CLAMP);        // perspective maps must clip at the light's near plane
             glEnable(GL_POLYGON_OFFSET_FILL);     // pushes stored depth slightly back so surfaces don't shadow themselves
             glPolygonOffset(2.0f, 4.0f);
 
             OpenGLShader& shader = GetShadowShader();
             shader.Bind();
-            shader.SetMat4("u_LightViewProjection", lightViewProjection);
-            DrawMeshes(world, shader, true);
+            for (int face = 0; face < k_ShadowViewsPerLight; ++face)
+            {
+                if (caster.Type != LightType::Point && face > 0)
+                    break;
+                glNamedFramebufferTextureLayer(resources.Framebuffer, GL_DEPTH_ATTACHMENT, resources.DepthTexture, 0,
+                                               shadowIndex * k_ShadowViewsPerLight + face);
+                glClear(GL_DEPTH_BUFFER_BIT);
+                shader.SetMat4("u_LightViewProjection", lightViewProjections[face]);
+                DrawMeshes(world, shader, true);
+            }
 
             // ---- Put everything back ----
             glDisable(GL_POLYGON_OFFSET_FILL);
-            glDisable(GL_DEPTH_CLAMP);
+            if (depthClampWasEnabled)
+                glEnable(GL_DEPTH_CLAMP);
+            else
+                glDisable(GL_DEPTH_CLAMP);
             if (cullWasEnabled)
                 glEnable(GL_CULL_FACE);
             glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFramebuffer));
             glViewport(previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
 
-            // NDC is -1..1; texture coordinates and stored depth are 0..1. This maps one to the other.
-            const glm::mat4 toTextureSpace = glm::translate(glm::mat4(1.0f), glm::vec3(0.5f)) * glm::scale(glm::mat4(1.0f), glm::vec3(0.5f));
-            return toTextureSpace * lightViewProjection;
+            return matrices;
         }
     }
 
@@ -945,13 +1017,32 @@ namespace Zeyrixon
                                     const glm::vec3& cameraPosition)
     {
         // All lights of the world go to the GPU once; every mesh below is lit by all of them.
-        const ShadowCaster caster = UploadLights(world, cameraPosition);
+        const std::vector<ShadowCaster> casters = UploadLights(world, cameraPosition);
+        GetShadowResources(static_cast<int>(casters.size()) * k_ShadowViewsPerLight);
 
         // The shadow pass comes first: it draws the scene from the light into its own depth texture,
         // then hands the framebuffer back exactly as it found it.
-        glm::mat4 shadowMatrix(1.0f);
-        if (caster.Valid)
-            shadowMatrix = RenderShadowMap(world, caster, cameraPosition);
+        std::array<ShadowGpuData, k_MaxShadowLights> shadowData{};
+        std::array<int, k_MaxShadowLights> lightShadowIndices;
+        lightShadowIndices.fill(-1);
+        for (size_t layer = 0; layer < casters.size(); ++layer)
+        {
+            const ShadowCaster& caster = casters[layer];
+            const auto matrices = RenderShadowMap(world, caster, static_cast<int>(layer), cameraPosition);
+            for (int face = 0; face < k_ShadowViewsPerLight; ++face)
+                shadowData[layer].Matrices[face] = matrices[face];
+            const float depthRange = caster.Type == LightType::Directional ? 2.0f * caster.Distance : caster.Range;
+            const float texelWorldSize = caster.Type == LightType::Directional
+                ? (2.0f * caster.Distance) / static_cast<float>(k_ShadowMapSize)
+                : (2.0f * caster.Range * std::tan(glm::radians(caster.Type == LightType::Spot ? caster.OuterConeAngle : 45.0f)))
+                    / static_cast<float>(k_ShadowMapSize);
+            shadowData[layer].Params = glm::vec4(texelWorldSize,
+                                                  depthRange, caster.Bias, caster.NormalBias);
+            shadowData[layer].PositionType = glm::vec4(caster.Position, static_cast<float>(caster.Type));
+            lightShadowIndices[caster.LightIndex] = static_cast<int>(layer);
+        }
+        glNamedBufferSubData(GetShadowBuffer(), 0, sizeof(ShadowGpuData) * shadowData.size(), shadowData.data());
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, GetShadowBuffer());
 
         OpenGLShader& shader = GetShader();
         shader.Bind();
@@ -961,15 +1052,9 @@ namespace Zeyrixon
         shader.SetFloat("u_AmbientIntensity", world.GetAmbientIntensity());
 
         // The shadow map lives on its own texture unit; the materials use 0-4.
-        shader.SetInt("u_ShadowMap", k_ShadowTextureSlot);
-        shader.SetInt("u_ShadowLightIndex", caster.Valid ? caster.LightIndex : -1);
-        if (caster.Valid)
-        {
-            const float texelWorldSize = (2.0f * caster.Distance) / static_cast<float>(k_ShadowMapSize);
-            shader.SetMat4("u_ShadowMatrix", shadowMatrix);
-            shader.SetFloat4("u_ShadowParams", glm::vec4(texelWorldSize, 2.0f * caster.Distance, caster.Bias, caster.NormalBias));
-            glBindTextureUnit(k_ShadowTextureSlot, GetShadowResources().DepthTexture);
-        }
+        shader.SetInt("u_ShadowMaps", k_ShadowTextureSlot);
+        shader.SetIntArray("u_LightShadowIndices[0]", lightShadowIndices.data(), static_cast<uint32_t>(lightShadowIndices.size()));
+        glBindTextureUnit(k_ShadowTextureSlot, GetShadowResources().DepthTexture);
 
         shader.SetInt("u_AlbedoMap", 0);
         shader.SetInt("u_NormalMap", 1);

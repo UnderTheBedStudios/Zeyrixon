@@ -7,6 +7,10 @@ namespace ImGui
 {
     // Custom gradient rendering layered onto ImGui's normal button interaction behavior.
     bool NostalgiaButton(const char* label, const ImVec2& sizeArg = ImVec2(0, 0), ImGuiButtonFlags flags = ImGuiButtonFlags_None);
+    bool NostalgiaInputText(const char* label, char* buffer, size_t bufferSize, ImGuiInputTextFlags flags = ImGuiInputTextFlags_None);
+    bool NostalgiaBeginPanel(const char* name, bool* open = nullptr, ImGuiWindowFlags flags = ImGuiWindowFlags_None);
+    bool NostalgiaBeginTabItem(const char* label, bool* open = nullptr, ImGuiTabItemFlags flags = ImGuiTabItemFlags_None);
+    void NostalgiaEndTabItem();
 
     bool NostalgiaCheckbox(const char* label, bool* v);
 

@@ -4,6 +4,171 @@
 
 namespace ImGui
 {
+    static ImVec4 ShiftRgb(ImVec4 color, float amount)
+    {
+        color.x = ImClamp(color.x + amount, 0.0f, 1.0f);
+        color.y = ImClamp(color.y + amount, 0.0f, 1.0f);
+        color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
+        return color;
+    }
+
+    static void DrawVerticalGradient(ImDrawList* drawList, const ImRect& rect, ImVec4 top, ImVec4 bottom, float rounding = 0.0f)
+    {
+        if (rect.GetWidth() <= 0.0f || rect.GetHeight() <= 0.0f)
+            return;
+        if (rounding <= 0.0f)
+        {
+            drawList->AddRectFilledMultiColor(rect.Min, rect.Max, GetColorU32(top), GetColorU32(top),
+                GetColorU32(bottom), GetColorU32(bottom));
+            return;
+        }
+        const int start = drawList->VtxBuffer.Size;
+        drawList->AddRectFilled(rect.Min, rect.Max, GetColorU32(top), rounding);
+        ShadeVertsLinearColorGradientKeepAlpha(drawList, start, drawList->VtxBuffer.Size,
+            rect.Min, ImVec2(rect.Min.x, rect.Max.y), GetColorU32(top), GetColorU32(bottom));
+    }
+
+    static void DrawGlossFade(ImDrawList* drawList, const ImRect& rect, ImVec4 base, float alpha, float heightRatio, float rounding)
+    {
+        const float height = rect.GetHeight() * heightRatio;
+        if (height <= 1.0f || rect.GetWidth() <= 2.0f)
+            return;
+        ImVec4 top = ShiftRgb(base, 0.16f);
+        top.w *= alpha;
+        ImVec4 fade = top;
+        fade.w = 0.0f;
+        const ImVec2 min(rect.Min.x + 1.0f, rect.Min.y + 1.0f);
+        const ImVec2 max(rect.Max.x - 1.0f, rect.Min.y + height);
+        drawList->AddRectFilledMultiColor(min, max, GetColorU32(top), GetColorU32(top),
+            GetColorU32(fade), GetColorU32(fade));
+        drawList->AddLine(ImVec2(min.x + rounding, min.y), ImVec2(max.x - rounding, min.y), GetColorU32(top));
+    }
+
+    static void ApplyDockTabGradients(ImGuiWindow* window)
+    {
+        if (!window->DockIsActive || !window->DockNode || !window->DockNode->TabBar || !window->DockNode->HostWindow)
+            return;
+        ImGuiDockNode* node = window->DockNode;
+        ImDrawList* drawList = node->HostWindow->DrawList;
+        const ImGuiStyle& style = GetStyle();
+        for (ImGuiWindow* tabWindow : node->Windows)
+        {
+            const ImRect tabRect = tabWindow->DC.DockTabItemRect;
+            if (tabRect.GetWidth() <= 1.0f || tabRect.GetHeight() <= 1.0f)
+                continue;
+            const bool selected = node->SelectedTabId == tabWindow->TabId;
+            const bool hovered = (tabWindow->DC.DockTabItemStatusFlags & ImGuiItemStatusFlags_HoveredRect) != 0;
+            const ImGuiWindowDockStyleCol colorIndex = hovered ? ImGuiWindowDockStyleCol_TabHovered
+                : selected ? (node->IsFocused ? ImGuiWindowDockStyleCol_TabSelected : ImGuiWindowDockStyleCol_TabDimmedSelected)
+                : (node->IsFocused ? ImGuiWindowDockStyleCol_TabFocused : ImGuiWindowDockStyleCol_TabDimmed);
+            const ImU32 basePacked = tabWindow->DockStyle.Colors[colorIndex];
+            int firstVertex = -1;
+            int lastVertex = -1;
+            const float fillBottom = tabRect.Max.y - style.TabBarBorderSize;
+            for (int i = 0; i < drawList->VtxBuffer.Size; ++i)
+            {
+                const ImDrawVert& vertex = drawList->VtxBuffer[i];
+                if (vertex.col == basePacked && vertex.pos.x >= tabRect.Min.x && vertex.pos.x <= tabRect.Max.x
+                    && vertex.pos.y >= tabRect.Min.y && vertex.pos.y <= fillBottom)
+                {
+                    if (firstVertex < 0)
+                        firstVertex = i;
+                    lastVertex = i;
+                }
+            }
+            if (firstVertex < 0)
+                continue;
+            const ImVec4 base = ColorConvertU32ToFloat4(basePacked);
+            const ImU32 top = ColorConvertFloat4ToU32(ShiftRgb(base, 0.16f));
+            const ImU32 bottom = ColorConvertFloat4ToU32(ShiftRgb(base, -0.12f));
+            ShadeVertsLinearColorGradientKeepAlpha(drawList, firstVertex, lastVertex + 1,
+                tabRect.Min, ImVec2(tabRect.Min.x, fillBottom), top, bottom);
+        }
+    }
+
+    bool NostalgiaBeginPanel(const char* name, bool* open, ImGuiWindowFlags flags)
+    {
+        const bool visible = Begin(name, open, flags);
+        auto* layer = Zeyrixon::Application::Get().GetImGuiLayer();
+        ImGuiWindow* window = GetCurrentWindow();
+        if (!layer || !layer->IsNostalgiaEnabled() || window->SkipItems)
+            return visible;
+
+        const ImGuiStyle& style = GetStyle();
+        const ImVec2 pos = window->Pos;
+        const ImVec2 size = window->Size;
+        const ImVec4 body = style.Colors[ImGuiCol_WindowBg];
+        const float titleHeight = (window->Flags & ImGuiWindowFlags_NoTitleBar) ? 0.0f : GetFrameHeight();
+        const ImRect bodyRect(ImVec2(pos.x + 1.0f, pos.y + titleHeight), ImVec2(pos.x + size.x - 1.0f, pos.y + size.y - 1.0f));
+        DrawVerticalGradient(window->DrawList, bodyRect, ShiftRgb(body, 0.035f), ShiftRgb(body, -0.035f));
+        ApplyDockTabGradients(window);
+        return visible;
+    }
+
+    bool NostalgiaInputText(const char* label, char* buffer, size_t bufferSize, ImGuiInputTextFlags flags)
+    {
+        auto* layer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!layer || !layer->IsNostalgiaEnabled())
+            return InputText(label, buffer, bufferSize, flags);
+        ImGuiWindow* window = GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+        const ImVec2 pos = window->DC.CursorPos;
+        const ImVec2 size(CalcItemWidth(), GetFrameHeight());
+        const ImRect frame(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+        const ImVec4 color = GetStyle().Colors[ImGuiCol_FrameBg];
+        DrawVerticalGradient(window->DrawList, frame, ShiftRgb(color, 0.10f), ShiftRgb(color, -0.10f), GetStyle().FrameRounding);
+        DrawGlossFade(window->DrawList, frame, color, 0.26f, 0.58f, GetStyle().FrameRounding);
+        window->DrawList->AddRect(frame.Min, frame.Max, GetColorU32(GetStyle().Colors[ImGuiCol_Border]), GetStyle().FrameRounding);
+        PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(0, 0, 0, 0));
+        const bool changed = InputText(label, buffer, bufferSize, flags);
+        PopStyleColor(3);
+        return changed;
+    }
+
+    bool NostalgiaBeginTabItem(const char* label, bool* open, ImGuiTabItemFlags flags)
+    {
+        auto* layer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (!layer || !layer->IsNostalgiaEnabled())
+            return BeginTabItem(label, open, flags);
+        if (GetCurrentWindow()->SkipItems)
+            return BeginTabItem(label, open, flags);
+
+        ImDrawList* drawList = GetWindowDrawList();
+        drawList->ChannelsSplit(2);
+        drawList->ChannelsSetCurrent(1);
+        PushStyleColor(ImGuiCol_Tab, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_TabHovered, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_TabSelected, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_TabDimmed, ImVec4(0, 0, 0, 0));
+        PushStyleColor(ImGuiCol_TabDimmedSelected, ImVec4(0, 0, 0, 0));
+        const bool selected = BeginTabItem(label, open, flags);
+        PopStyleColor(5);
+
+        const ImRect tab(GetItemRectMin(), GetItemRectMax());
+        const bool hovered = IsItemHovered();
+        const ImGuiStyle& style = GetStyle();
+        const ImVec4 base = style.Colors[hovered ? ImGuiCol_TabHovered : selected ? ImGuiCol_TabSelected : ImGuiCol_Tab];
+        drawList->ChannelsSetCurrent(0);
+        DrawVerticalGradient(drawList, tab, ShiftRgb(base, 0.13f), ShiftRgb(base, -0.09f), style.TabRounding);
+        DrawGlossFade(drawList, tab, base, 0.48f, 0.72f, style.TabRounding);
+        drawList->AddRect(tab.Min, tab.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.TabRounding);
+        drawList->ChannelsSetCurrent(1);
+        if (!selected)
+            drawList->ChannelsMerge();
+        return selected;
+    }
+
+    void NostalgiaEndTabItem()
+    {
+        auto* layer = Zeyrixon::Application::Get().GetImGuiLayer();
+        EndTabItem();
+        if (layer && layer->IsNostalgiaEnabled())
+            GetWindowDrawList()->ChannelsMerge();
+    }
+
     bool NostalgiaButton(const char* label, const ImVec2& sizeArg, ImGuiButtonFlags flags)
     {
         auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
@@ -40,14 +205,15 @@ namespace ImGui
             color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
             return color;
         };
-        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.12f));
-        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.12f));
+        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.10f));
+        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.10f));
 
         RenderNavCursor(bounds, id);
         const int vertexStart = window->DrawList->VtxBuffer.Size;
         window->DrawList->AddRectFilled(bounds.Min, bounds.Max, top, style.FrameRounding);
         ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertexStart,
             window->DrawList->VtxBuffer.Size, bounds.Min, ImVec2(bounds.Min.x, bounds.Max.y), top, bottom);
+        DrawGlossFade(window->DrawList, bounds, baseColor, 0.34f, 0.64f, style.FrameRounding);
         const ImU32 border = GetColorU32(style.Colors[ImGuiCol_Border]);
         window->DrawList->AddRect(bounds.Min, bounds.Max, border, style.FrameRounding, 0, 1.0f);
 
@@ -108,8 +274,8 @@ namespace ImGui
             color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
             return color;
         };
-        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.12f));
-        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.12f));
+        const ImU32 top = GetColorU32(adjustBrightness(baseColor, 0.10f));
+        const ImU32 bottom = GetColorU32(adjustBrightness(baseColor, -0.10f));
 
         // Range-Selection/Multi-selection support (footer)
         if (is_multi_select)
@@ -134,6 +300,7 @@ namespace ImGui
             window->DrawList->AddRectFilled(check_bb.Min, check_bb.Max, top, style.FrameRounding);
             ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
                 window->DrawList->VtxBuffer.Size, check_bb.Min, ImVec2(check_bb.Min.x, check_bb.Max.y), top, bottom);
+            DrawGlossFade(window->DrawList, check_bb, baseColor, 0.30f, 0.62f, style.FrameRounding);
             window->DrawList->AddRect(check_bb.Min, check_bb.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.FrameRounding);
             if (mixed_value)
             {
@@ -205,12 +372,14 @@ namespace ImGui
             color.z = ImClamp(color.z + amount, 0.0f, 1.0f);
             return color;
         };
-        const ImU32 top = GetColorU32(adjust_brightness(base_color, 0.12f));
-        const ImU32 bottom = GetColorU32(adjust_brightness(base_color, -0.12f));
+        const ImU32 top = GetColorU32(adjust_brightness(base_color, 0.10f));
+        const ImU32 bottom = GetColorU32(adjust_brightness(base_color, -0.10f));
         const int vertex_start = window->DrawList->VtxBuffer.Size;
         window->DrawList->AddRectFilled(frame_bb.Min, frame_bb.Max, top, style.FrameRounding);
         ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
             window->DrawList->VtxBuffer.Size, frame_bb.Min, ImVec2(frame_bb.Min.x, frame_bb.Max.y), top, bottom);
+        DrawGlossFade(window->DrawList, frame_bb, base_color, 0.28f, 0.62f, style.FrameRounding);
+        window->DrawList->AddRect(frame_bb.Min, frame_bb.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.FrameRounding);
 
         ImVec4 header = g.Style.Colors[ImGuiCol_Header];
         ImVec4 header_hovered = g.Style.Colors[ImGuiCol_HeaderHovered];
@@ -262,19 +431,21 @@ namespace ImGui
         const ImGuiCol color_index = held && hovered ? ImGuiCol_FrameBgActive
             : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg;
         ImVec4 base_color = style.Colors[color_index];
-        base_color.x = ImClamp(base_color.x + 0.12f, 0.0f, 1.0f);
-        base_color.y = ImClamp(base_color.y + 0.12f, 0.0f, 1.0f);
-        base_color.z = ImClamp(base_color.z + 0.12f, 0.0f, 1.0f);
+        base_color.x = ImClamp(base_color.x + 0.10f, 0.0f, 1.0f);
+        base_color.y = ImClamp(base_color.y + 0.10f, 0.0f, 1.0f);
+        base_color.z = ImClamp(base_color.z + 0.10f, 0.0f, 1.0f);
         const ImU32 top = GetColorU32(base_color);
         base_color = style.Colors[color_index];
-        base_color.x = ImClamp(base_color.x - 0.12f, 0.0f, 1.0f);
-        base_color.y = ImClamp(base_color.y - 0.12f, 0.0f, 1.0f);
-        base_color.z = ImClamp(base_color.z - 0.12f, 0.0f, 1.0f);
+        base_color.x = ImClamp(base_color.x - 0.10f, 0.0f, 1.0f);
+        base_color.y = ImClamp(base_color.y - 0.10f, 0.0f, 1.0f);
+        base_color.z = ImClamp(base_color.z - 0.10f, 0.0f, 1.0f);
         const ImU32 bottom = GetColorU32(base_color);
         const int vertex_start = window->DrawList->VtxBuffer.Size;
         window->DrawList->AddRectFilled(frame_bb.Min, frame_bb.Max, top, style.FrameRounding);
         ShadeVertsLinearColorGradientKeepAlpha(window->DrawList, vertex_start,
             window->DrawList->VtxBuffer.Size, frame_bb.Min, ImVec2(frame_bb.Min.x, frame_bb.Max.y), top, bottom);
+        DrawGlossFade(window->DrawList, frame_bb, style.Colors[color_index], 0.28f, 0.62f, style.FrameRounding);
+        window->DrawList->AddRect(frame_bb.Min, frame_bb.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.FrameRounding);
 
         const ImVec4 transparent(0.0f, 0.0f, 0.0f, 0.0f);
         PushStyleColor(ImGuiCol_FrameBg, transparent);
@@ -439,7 +610,17 @@ namespace ImGui
         const ImU32 frame_col = GetColorU32(g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
         RenderNavCursor(frame_bb, id);
         RenderFrame(frame_bb.Min, frame_bb.Max, frame_col, false, style.FrameRounding);
-        RenderFrameBorder(frame_bb.Min, frame_bb.Max, g.Style.FrameRounding);
+        auto* imguiLayer = Zeyrixon::Application::Get().GetImGuiLayer();
+        if (imguiLayer && imguiLayer->IsNostalgiaEnabled())
+        {
+            const ImGuiCol frame_index = g.ActiveId == id ? ImGuiCol_FrameBgActive : hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg;
+            const ImVec4 base = style.Colors[frame_index];
+            DrawVerticalGradient(window->DrawList, frame_bb, ShiftRgb(base, 0.10f), ShiftRgb(base, -0.10f), style.FrameRounding);
+            DrawGlossFade(window->DrawList, frame_bb, base, 0.30f, 0.66f, style.FrameRounding);
+            window->DrawList->AddRect(frame_bb.Min, frame_bb.Max, GetColorU32(ImGuiCol_Border), style.FrameRounding);
+        }
+        else
+            RenderFrameBorder(frame_bb.Min, frame_bb.Max, g.Style.FrameRounding);
 
         // Drag behavior
         const bool value_changed = DragBehavior(id, data_type, p_data, v_speed, p_min, p_max, format, flags);
@@ -464,7 +645,16 @@ namespace ImGui
             const ImVec2 label_min(item_pos.x, item_pos.y);
             const ImVec2 label_max(label_min.x + component_label_width, item_pos.y + frame_height);
             const ImU32 label_color = color_marker != 0 ? GetColorU32(color_marker) : GetColorU32(ImGuiCol_Text);
-            window->DrawList->AddRectFilled(label_min, label_max, label_color);
+            if (imguiLayer && imguiLayer->IsNostalgiaEnabled() && color_marker != 0)
+            {
+                const ImRect marker_bb(label_min, label_max);
+                const ImVec4 marker_color = ColorConvertU32ToFloat4(color_marker);
+                DrawVerticalGradient(window->DrawList, marker_bb, ShiftRgb(marker_color, 0.16f), ShiftRgb(marker_color, -0.16f), style.FrameRounding);
+                DrawGlossFade(window->DrawList, marker_bb, marker_color, 0.52f, 0.74f, style.FrameRounding);
+                window->DrawList->AddRect(marker_bb.Min, marker_bb.Max, GetColorU32(style.Colors[ImGuiCol_Border]), style.FrameRounding);
+            }
+            else
+                window->DrawList->AddRectFilled(label_min, label_max, label_color);
             if (color_marker != 0)
                 PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
             RenderTextClipped(label_min, label_max, label, label_end, &label_size, ImVec2(0.5f, 0.5f));

@@ -857,7 +857,7 @@ namespace Editor
         void DrawViewportPanel()
         {
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-            ImGui::Begin(m_ViewportWindow.c_str());
+            ImGui::NostalgiaBeginPanel(m_ViewportWindow.c_str());
             const ImVec2 viewportPos = ImGui::GetCursorScreenPos();
             const ImVec2 size = ImGui::GetContentRegionAvail();
             if (size.x > 1.0f && size.y > 1.0f)
@@ -992,7 +992,7 @@ namespace Editor
 
         void DrawPrefabOutlinerPanel()
         {
-            ImGui::Begin(m_OutlinerWindow.c_str());
+            ImGui::NostalgiaBeginPanel(m_OutlinerWindow.c_str());
             if (!m_PreviewWorld)
             {
                 ImGui::TextDisabled("Prefab has no entities.");
@@ -1121,6 +1121,7 @@ namespace Editor
                     Zeyrixon::Entity entity = m_PreviewWorld->CreateEntity("Directional Light");
                     auto& light = entity.AddComponent<Zeyrixon::LightComponent>();
                     light.Type = Zeyrixon::LightType::Directional;
+                    light.CastShadows = true;
                     light.Intensity = 3.0f;
                     // Pitched down 50 degrees and turned 30, so it shines down and forward.
                     entity.GetComponent<Zeyrixon::TransformComponent>().Rotation = glm::radians(glm::vec3(-50.0f, 30.0f, 0.0f));
@@ -1185,7 +1186,7 @@ namespace Editor
 
         void DrawPropertiesPanel()
         {
-            ImGui::Begin(m_PropertiesWindow.c_str());
+            ImGui::NostalgiaBeginPanel(m_PropertiesWindow.c_str());
 
             if (!m_SelectedEntity)
             {

@@ -103,7 +103,14 @@ namespace Zeyrixon {
 	void ImGuiLayer::UpdatePlatformWindows()
 	{
 		if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+		{
+			// GLFW's viewport creation makes the new viewport context current. Preserve
+			// the main thread's context state so a shared context is never left current
+			// here when the render thread takes ownership of the main window context.
+			GLFWwindow* backup_current_context = glfwGetCurrentContext();
 			ImGui::UpdatePlatformWindows();
+			glfwMakeContextCurrent(backup_current_context);
+		}
 	}
 
 	void ImGuiLayer::RenderPlatformWindows()
@@ -154,6 +161,7 @@ namespace Zeyrixon {
 		colors[ImGuiCol_TabUnfocused] = ImVec4(0.18f, 0.18f, 0.18f, 1.0f);
 		colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.26f, 0.26f, 0.26f, 1.0f);
 		colors[ImGuiCol_CheckMark] = ImVec4(0.88f, 0.88f, 0.88f, 1.0f);
+		if (m_Nostalgia) ApplyNostalgiaStyle();
 	}
 
 	void ImGuiLayer::SetLightThemeColors()
@@ -196,13 +204,47 @@ namespace Zeyrixon {
 		colors[ImGuiCol_CheckMark] = ImVec4(0.20f, 0.48f, 0.76f, 1.0f);
 		colors[ImGuiCol_SliderGrab] = ImVec4(0.46f, 0.62f, 0.77f, 1.0f);
 		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.24f, 0.48f, 0.72f, 1.0f);
+		if (m_Nostalgia) ApplyNostalgiaStyle();
+	}
+
+	void ImGuiLayer::ApplyNostalgiaStyle()
+	{
+		// Keep each theme's color palette and give its controls the raised, beveled
+		// proportions common to desktop software from the early 2000s.
+		auto& style = ImGui::GetStyle();
+		style.WindowRounding = 4.0f;
+		style.ChildRounding = 3.0f;
+		style.FrameRounding = 4.0f;
+		style.PopupRounding = 4.0f;
+		style.ScrollbarRounding = 6.0f;
+		style.GrabRounding = 4.0f;
+		style.TabRounding = 4.0f;
+		style.WindowBorderSize = 1.0f;
+		style.ChildBorderSize = 1.0f;
+		style.PopupBorderSize = 1.0f;
+		style.FrameBorderSize = 1.0f;
+		style.TabBorderSize = 1.0f;
+		style.FramePadding = ImVec2(7.0f, 4.0f);
+		style.ItemSpacing = ImVec2(8.0f, 6.0f);
+		style.WindowPadding = ImVec2(8.0f, 8.0f);
 	}
 
 	void ImGuiLayer::SetNostalgiaMode(bool enabled)
 	{
 		m_Nostalgia = enabled;
+		if (enabled)
+		{
+			ApplyNostalgiaStyle();
+			return;
+		}
 		if (!enabled)
 		{
+			// Restore ImGui's normal geometry while keeping the selected theme's colors.
+			ImGuiStyle& style = ImGui::GetStyle();
+			ImVec4 colors[ImGuiCol_COUNT];
+			memcpy(colors, style.Colors, sizeof(colors));
+			style = ImGuiStyle();
+			memcpy(style.Colors, colors, sizeof(colors));
 			switch (m_CurrentTheme)
 			{
 			case Dark: SetDarkThemeColors(); break;
@@ -219,18 +261,21 @@ namespace Zeyrixon {
 	{
 		ImGui::StyleColorsClassic();
 		m_CurrentTheme = ImGuiClassic;
+		if (m_Nostalgia) ApplyNostalgiaStyle();
 	}
 
 	void ImGuiLayer::SetImGuiDarkThemeColors()
 	{
 		ImGui::StyleColorsDark();
 		m_CurrentTheme = ImGuiDark;
+		if (m_Nostalgia) ApplyNostalgiaStyle();
 	}
 
 	void ImGuiLayer::SetImGuiLightThemeColors()
 	{
 		ImGui::StyleColorsLight();
 		m_CurrentTheme = ImGuiLight;
+		if (m_Nostalgia) ApplyNostalgiaStyle();
 	}
 
 	uint32_t ImGuiLayer::GetActiveWidgetID() const
