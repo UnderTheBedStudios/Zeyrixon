@@ -1,3 +1,4 @@
+#include "Zeyrixon/Core/Application.h"
 #include <Zeyrixon.h>
 
 #include <Platform/OpenGL/OpenGLRender.h>
@@ -7,6 +8,8 @@
 #include <Platform/OpenGL/OpenGLUniformBuffer.h>
 
 #include <glm/gtc/matrix_transform.hpp>
+
+#include <cmath>
 
 class TestLayer : public Zeyrixon::Layer
 {
@@ -67,12 +70,71 @@ public:
 
     void OnUpdate(Zeyrixon::DeltaTime dt) override
     {
-        Z_TRACE("Debug Delta Time: {0}s ({1}ms)", dt.GetSeconds(), dt.GetMilliseconds());
-        if (Zeyrixon::Input::IsKeyPressed(Z_KEY_TAB))
-            Z_INFO("Tab key was pressed!");
+        static int previousJoystickState[16]{};
+        static bool hasPreviousJoystickState = false;
 
-        if (Zeyrixon::Input::IsMouseButtonPressed(Z_MOUSE_BUTTON_LEFT))
-            Z_INFO("Left Mouse Button was pressed!");
+        for (int i = 0; i < 16; i++)
+        {
+            const int present = Zeyrixon::Application::Get().JoystickPresent(i);
+
+            if (!hasPreviousJoystickState || present != previousJoystickState[i])
+            {
+                Z_INFO("Joystick {0}: {1}", i, present);
+                if (present)
+                    Z_INFO("Joystick {0} Axes Count: {1}", i, Zeyrixon::Application::Get().GetAxesCount(i));
+            }
+
+            previousJoystickState[i] = present;
+        }
+
+        hasPreviousJoystickState = true;
+
+        auto& app = Zeyrixon::Application::Get();
+        float leftStickX = 0.0f;
+        float leftStickY = 0.0f;
+        float rightStickX = 0.0f;
+        float rightStickY = 0.0f;
+        float leftTrigger = 0.f;
+        float rightTrigger = 0.f;
+        const int axesCount = app.GetAxesCount(0);
+        if (app.JoystickPresent(0))
+        {
+            if (axesCount > Z_GAMEPAD_AXIS_LEFT_Y)
+            {
+                leftStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_X);
+                leftStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_Y);
+            }
+            if (axesCount > Z_GAMEPAD_AXIS_RIGHT_Y)
+            {
+                rightStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_X);
+                rightStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_Y);
+            }
+            if (axesCount > Z_GAMEPAD_AXIS_LEFT_TRIGGER)
+                leftTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_TRIGGER);
+            if (axesCount > Z_GAMEPAD_AXIS_RIGHT_TRIGGER)
+                rightTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_TRIGGER);
+        }
+
+        static float lastLoggedValues[6]{};
+        static bool hasLoggedGamepadState = false;
+        const float currentValues[6] = {
+            leftStickX, leftStickY, rightStickX, rightStickY, leftTrigger, rightTrigger
+        };
+        bool gamepadStateChanged = !hasLoggedGamepadState;
+        for (int i = 0; i < 6 && !gamepadStateChanged; i++)
+            gamepadStateChanged = std::abs(currentValues[i] - lastLoggedValues[i]) >= 0.05f;
+
+        if (gamepadStateChanged)
+        {
+            Z_INFO("Gamepad 0 axes: left=({0}, {1}), right=({2}, {3}), triggers=({4}, {5})",
+                leftStickX, leftStickY, rightStickX, rightStickY, leftTrigger, rightTrigger);
+            for (int i = 0; i < 6; i++)
+                lastLoggedValues[i] = currentValues[i];
+            hasLoggedGamepadState = true;
+        }
+
+        if (Zeyrixon::Input::IsGamepadButtonPressed(0, Z_GAMEPAD_BUTTON_A))
+            Z_INFO("Gamepad 0 has Button A clicked!");
 
         auto window = Zeyrixon::Application::Get().GetWindow();
         float aspect = (float)window->GetWidth() / (float)window->GetHeight();

@@ -7,6 +7,8 @@ namespace Zeyrixon
     class WindowsInput : public Input
     {
     protected:
+
+        // ------- Keyboard and Mouse Zone -------
         virtual bool IsKeyPressedImpl(int keycode) override;
 
         virtual bool IsMouseButtonPressedImpl(int button) override;
@@ -15,5 +17,11 @@ namespace Zeyrixon
         virtual float GetMouseYImpl() override;
         virtual void SetCursorModeImpl(CursorMode mode) override;
         virtual CursorMode GetCursorModeImpl() override;
+
+        // ------- Gamepad Zone -------
+
+        virtual bool IsGamepadButtonPressedImpl(int gamepad, int gamepadcode) override;
+
+        virtual float GetGamepadAxisImpl(int gamepad, int gamepadaxis) override;
     };
 }

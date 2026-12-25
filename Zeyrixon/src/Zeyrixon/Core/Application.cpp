@@ -151,6 +151,20 @@ namespace Zeyrixon
         while (m_Running)
         {
             m_Window->PollEvents();
+
+            /* The reason why this works is because the macros of GLFW_JOYSTIC_# go from 0 -> 15
+                in numeric order, which allows for me to just make a simple loop that can fill
+                a vector up like how you'd expect. */
+            for (int i = 0; i < 16; i++)
+            {
+                m_JoysticksPresent[i] = glfwJoystickPresent(i);
+
+                if (m_JoysticksPresent[i] == 1)
+                    glfwGetJoystickAxes(i, &m_AxesCount[i]);
+                else
+                    m_AxesCount[i] = 0;
+            }
+
             if (!m_Running)
                 break;
 

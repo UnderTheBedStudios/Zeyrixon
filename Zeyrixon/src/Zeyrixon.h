@@ -11,6 +11,7 @@
 #include <Zeyrixon/Core/Input.h>
 #include <Zeyrixon/Core/KeyCodes.h>
 #include <Zeyrixon/Core/MouseButtonCodes.h>
+#include <Zeyrixon/Core/GamepadCodes.h>
 
 #include <Zeyrixon/World/World.h>
 #include <Zeyrixon/World/Entity.h>

@@ -77,4 +77,32 @@ namespace Zeyrixon
 
         return CursorMode::Normal;
     }
+
+
+
+    bool WindowsInput::IsGamepadButtonPressedImpl(int gamepad, int gamepadcode)
+    {
+        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST || gamepadcode < 0)
+            return false;
+
+        int buttonCount = 0;
+        const unsigned char* buttons = glfwGetJoystickButtons(gamepad, &buttonCount);
+        if (!buttons || gamepadcode >= buttonCount)
+            return false;
+
+        return buttons[gamepadcode];
+    }
+
+    float WindowsInput::GetGamepadAxisImpl(int gamepad, int gamepadaxis)
+    {
+        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST || gamepadaxis < 0)
+            return 0.0f;
+
+        int axesCount = 0;
+        const float* axes = glfwGetJoystickAxes(gamepad, &axesCount);
+        if (!axes || gamepadaxis >= axesCount)
+            return 0.0f;
+
+        return axes[gamepadaxis];
+    }
 }

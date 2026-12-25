@@ -8,6 +8,7 @@
 
 #include <Zeyrixon/Core/DeltaTime.h>
 #include <atomic>
+#include <vector>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -45,6 +46,21 @@ namespace Zeyrixon
         void UseDefaultWindowImage();
         void ChangeWindowTitle(const char* name);
 
+        std::vector<int> JoysticksPresent() { return m_JoysticksPresent; }
+        /* The index goes from 0 -> 15 because there can be 16 Joysticks total */
+        int JoystickPresent(int index) const { return index >= 0 && index < 16 ? m_JoysticksPresent[index] : 0; }
+
+        std::vector<int> GetAxesesCount() { return m_AxesCount; }
+        void SetAxesesCount(int index, int count) { m_AxesCount[index] = count; }
+        int GetAxesCount(int index) const { return index >= 0 && index < 16 ? m_AxesCount[index] : 0; }
+
+        std::vector<int> GetButtonsCount() { return m_ButtonCount; }
+        void SetButtonCount(int index, int count) { m_ButtonCount[index] = count; }
+        int GetButtonCount(int index) const { return index >= 0 && index < 16 ? m_ButtonCount[index] : 0; }
+
+        std::vector<int> m_AxesCount = std::vector<int>(16, 0);
+        std::vector<int> m_ButtonCount = std::vector<int>(16, 0);
+
         // --------- Layer Stuff ---------
 
         void PushLayer(Layer* layer);
@@ -64,6 +80,8 @@ namespace Zeyrixon
         std::unique_ptr<ApplicationTaskThread> m_RenderThread;
         std::unique_ptr<ApplicationTaskThread> m_EditorThread;
         ApplicationCommandLineArgs m_CommandLineArgs;
+
+        std::vector<int> m_JoysticksPresent = std::vector<int>(16, 0);
 
         DeltaTime m_DT;
         float m_LastTime = 0.f;
