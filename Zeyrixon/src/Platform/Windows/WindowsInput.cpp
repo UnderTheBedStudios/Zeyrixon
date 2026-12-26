@@ -5,9 +5,26 @@
 #include <Zeyrixon/Core/Log.h>
 
 #include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
 
 namespace Zeyrixon
 {
+    namespace
+    {
+        constexpr float kGamepadStickDeadzone = 0.15f;
+
+        float ApplyGamepadStickDeadzone(float value)
+        {
+            const float magnitude = std::abs(value);
+            if (magnitude <= kGamepadStickDeadzone)
+                return 0.0f;
+
+            const float remappedMagnitude = (magnitude - kGamepadStickDeadzone) / (1.0f - kGamepadStickDeadzone);
+            return std::copysign(remappedMagnitude, value);
+        }
+    }
+
     Input* Input::s_Instance = new WindowsInput();
 
     bool WindowsInput::IsKeyPressedImpl(int keycode)
@@ -82,27 +99,43 @@ namespace Zeyrixon
 
     bool WindowsInput::IsGamepadButtonPressedImpl(int gamepad, int gamepadcode)
     {
-        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST || gamepadcode < 0)
+        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST
+            || gamepadcode < GLFW_GAMEPAD_BUTTON_A || gamepadcode > GLFW_GAMEPAD_BUTTON_LAST
+            || !IsGamepadConnectedImpl(gamepad))
             return false;
 
-        int buttonCount = 0;
-        const unsigned char* buttons = glfwGetJoystickButtons(gamepad, &buttonCount);
-        if (!buttons || gamepadcode >= buttonCount)
+        GLFWgamepadstate state{};
+        if (!glfwGetGamepadState(gamepad, &state))
             return false;
 
-        return buttons[gamepadcode];
+        return state.buttons[gamepadcode] == GLFW_PRESS;
+    }
+
+    bool WindowsInput::IsGamepadConnectedImpl(int gamepad)
+    {
+        return gamepad >= GLFW_JOYSTICK_1 && gamepad <= GLFW_JOYSTICK_LAST
+            && glfwJoystickIsGamepad(gamepad) == GLFW_TRUE;
     }
 
     float WindowsInput::GetGamepadAxisImpl(int gamepad, int gamepadaxis)
     {
-        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST || gamepadaxis < 0)
+        if (gamepad < GLFW_JOYSTICK_1 || gamepad > GLFW_JOYSTICK_LAST
+            || gamepadaxis < GLFW_GAMEPAD_AXIS_LEFT_X || gamepadaxis > GLFW_GAMEPAD_AXIS_LAST
+            || !IsGamepadConnectedImpl(gamepad))
             return 0.0f;
 
-        int axesCount = 0;
-        const float* axes = glfwGetJoystickAxes(gamepad, &axesCount);
-        if (!axes || gamepadaxis >= axesCount)
+        GLFWgamepadstate state{};
+        if (!glfwGetGamepadState(gamepad, &state))
             return 0.0f;
 
-        return axes[gamepadaxis];
+        const float rawValue = state.axes[gamepadaxis];
+        if (!std::isfinite(rawValue))
+            return 0.0f;
+
+        const float value = std::clamp(rawValue, -1.0f, 1.0f);
+        if (gamepadaxis == GLFW_GAMEPAD_AXIS_LEFT_TRIGGER || gamepadaxis == GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER)
+            return std::clamp((value + 1.0f) * 0.5f, 0.0f, 1.0f);
+
+        return ApplyGamepadStickDeadzone(value);
     }
 }

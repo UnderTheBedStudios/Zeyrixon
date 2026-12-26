@@ -23,8 +23,11 @@ namespace Zeyrixon
 
         // ------- Gamepad Zone -------
 
+        // Gamepad IDs are GLFW joystick slots (0-15); only GLFW-mapped gamepads are supported.
+        inline static bool IsGamepadConnected(int gamepad) { return s_Instance->IsGamepadConnectedImpl(gamepad); }
         inline static bool IsGamepadButtonPressed(int gamepad, int gamepadcode) { return s_Instance->IsGamepadButtonPressedImpl(gamepad, gamepadcode); }
 
+        // Stick axes return -1..1 with a 0.15 deadzone; trigger axes return 0..1.
         inline static float GetGamepadAxis(int gamepad, int gamepadaxis) { return s_Instance->GetGamepadAxisImpl(gamepad, gamepadaxis); }
 
     protected:
@@ -43,6 +46,7 @@ namespace Zeyrixon
 
         // ------- Gamepad Zone -------
 
+        virtual bool IsGamepadConnectedImpl(int gamepad) = 0;
         virtual bool IsGamepadButtonPressedImpl(int gamepad, int gamepadcode) = 0;
 
         virtual float GetGamepadAxisImpl(int gamepad, int gamepadaxis) = 0;

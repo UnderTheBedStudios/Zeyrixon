@@ -9,6 +9,7 @@
 #include <Zeyrixon/Core/Log.h>
 #include <Zeyrixon/Core/Input.h>
 #include <Zeyrixon/Core/KeyCodes.h>
+#include <Zeyrixon/Core/GamepadCodes.h>
 #include <Zeyrixon/Core/MouseButtonCodes.h>
 #include <Zeyrixon/Core/Application.h>
 
@@ -54,6 +55,10 @@ namespace Zeyrixon
 
         int  InputGetMouseMode()                { return static_cast<int>(Input::GetCursorMode()); }
         void InputSetMouseMode(int mode)        { Input::SetCursorMode(static_cast<CursorMode>(mode)); }
+
+        bool InputIsGamepadButtonDown(int gamepad, int button) { return Input::IsGamepadButtonPressed(gamepad, button); }
+        bool InputIsGamepadConnected(int gamepad) { return Input::IsGamepadConnected(gamepad); }
+        float InputGamepadAxis(int gamepad, int axis) { return Input::GetGamepadAxis(gamepad, axis); }
 
         ScriptVec3 GetGravity()
         {
@@ -253,6 +258,18 @@ namespace Zeyrixon
         const Key s_Keys[] =
         {
 #include "ScriptKeyTable.inl"
+        };
+
+        struct GamepadButton { const char* Name; int Code; };
+        const GamepadButton s_GamepadButtons[] =
+        {
+#include "ScriptGamepadButtonTable.inl"
+        };
+
+        struct GamepadAxes { const char* Name; int Code; };
+        const GamepadAxes s_GamepadAxes[] =
+        {
+#include "ScriptGamepadAxisTable.inl"
         };
 
         struct ScriptInstance
@@ -558,6 +575,14 @@ namespace Zeyrixon
             AS_REG(engine->RegisterEnumValue("CursorMode", "Hidden", static_cast<int>(Zeyrixon::CursorMode::Hidden)));
             AS_REG(engine->RegisterEnumValue("CursorMode", "Locked", static_cast<int>(Zeyrixon::CursorMode::Locked)));
 
+            AS_REG(engine->RegisterEnum("GamepadButton"));
+            for (const GamepadButton button : s_GamepadButtons)
+                AS_REG(engine->RegisterEnumValue("GamepadButton", button.Name, button.Code));
+
+            AS_REG(engine->RegisterEnum("GamepadAxis"));
+            for (const GamepadAxes axis : s_GamepadAxes)
+                AS_REG(engine->RegisterEnumValue("GamepadAxis", axis.Name, axis.Code));
+
             AS_REG(engine->SetDefaultNamespace("Input"));
             AS_REG(engine->RegisterGlobalFunction("bool IsKeyDown(Key)", WRAP_FN(InputIsKeyDown), asCALL_GENERIC));
             AS_REG(engine->RegisterGlobalFunction("bool IsMouseDown(MouseButton)", WRAP_FN(InputIsMouseDown), asCALL_GENERIC));
@@ -565,6 +590,13 @@ namespace Zeyrixon
             AS_REG(engine->RegisterGlobalFunction("float MouseY()", WRAP_FN(InputMouseY), asCALL_GENERIC));
             AS_REG(engine->RegisterGlobalFunction("CursorMode GetMouseMode()", WRAP_FN(InputGetMouseMode), asCALL_GENERIC));
             AS_REG(engine->RegisterGlobalFunction("void SetMouseMode(CursorMode)", WRAP_FN(InputSetMouseMode), asCALL_GENERIC));
+
+            AS_REG(engine->RegisterGlobalFunction("bool IsGamepadButtonDown(int, GamepadButton)",
+                WRAP_FN(InputIsGamepadButtonDown), asCALL_GENERIC));
+            AS_REG(engine->RegisterGlobalFunction("bool IsGamepadConnected(int)",
+                WRAP_FN(InputIsGamepadConnected), asCALL_GENERIC));
+            AS_REG(engine->RegisterGlobalFunction("float GetGamepadAxis(int, GamepadAxis)",
+                WRAP_FN(InputGamepadAxis), asCALL_GENERIC));
 
             AS_REG(engine->SetDefaultNamespace(""));
             return ok;

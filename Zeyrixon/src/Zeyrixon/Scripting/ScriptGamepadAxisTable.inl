@@ -1,0 +1,6 @@
+    { "L_Joystick_Axis_X", Z_GAMEPAD_AXIS_LEFT_X },
+    { "L_Joystick_Axis_Y", Z_GAMEPAD_AXIS_LEFT_Y },
+    { "R_Joystick_Axis_X", Z_GAMEPAD_AXIS_RIGHT_X },
+    { "R_Joystick_Axis_Y", Z_GAMEPAD_AXIS_RIGHT_Y },
+    { "Left_Trigger", Z_GAMEPAD_AXIS_LEFT_TRIGGER },
+    { "Right_Trigger", Z_GAMEPAD_AXIS_RIGHT_TRIGGER },

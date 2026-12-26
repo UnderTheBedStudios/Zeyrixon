@@ -20,6 +20,7 @@ namespace Zeyrixon
 
         // ------- Gamepad Zone -------
 
+        virtual bool IsGamepadConnectedImpl(int gamepad) override;
         virtual bool IsGamepadButtonPressedImpl(int gamepad, int gamepadcode) override;
 
         virtual float GetGamepadAxisImpl(int gamepad, int gamepadaxis) override;

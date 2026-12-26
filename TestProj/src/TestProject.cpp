@@ -89,30 +89,20 @@ public:
 
         hasPreviousJoystickState = true;
 
-        auto& app = Zeyrixon::Application::Get();
         float leftStickX = 0.0f;
         float leftStickY = 0.0f;
         float rightStickX = 0.0f;
         float rightStickY = 0.0f;
         float leftTrigger = 0.f;
         float rightTrigger = 0.f;
-        const int axesCount = app.GetAxesCount(0);
-        if (app.JoystickPresent(0))
+        if (Zeyrixon::Input::IsGamepadConnected(0))
         {
-            if (axesCount > Z_GAMEPAD_AXIS_LEFT_Y)
-            {
-                leftStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_X);
-                leftStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_Y);
-            }
-            if (axesCount > Z_GAMEPAD_AXIS_RIGHT_Y)
-            {
-                rightStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_X);
-                rightStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_Y);
-            }
-            if (axesCount > Z_GAMEPAD_AXIS_LEFT_TRIGGER)
-                leftTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_TRIGGER);
-            if (axesCount > Z_GAMEPAD_AXIS_RIGHT_TRIGGER)
-                rightTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            leftStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_X);
+            leftStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_Y);
+            rightStickX = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_X);
+            rightStickY = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_Y);
+            leftTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_LEFT_TRIGGER);
+            rightTrigger = Zeyrixon::Input::GetGamepadAxis(0, Z_GAMEPAD_AXIS_RIGHT_TRIGGER);
         }
 
         static float lastLoggedValues[6]{};
